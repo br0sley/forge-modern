@@ -63,6 +63,8 @@ public class CardRenderer {
     // Darkens only the top name region; shared colors avoid per-card allocations during rendering.
     private static final Color NAME_OVERLAY_SHADE_TOP = new Color(0f, 0f, 0f, 0.42f);
     private static final Color NAME_OVERLAY_SHADE_BOTTOM = new Color(0f, 0f, 0f, 0f);
+    private static final Color MODERN_STAT_BG = new Color(0.045f, 0.075f, 0.11f, 0.96f);
+    private static final Color MODERN_STAT_EDGE = new Color(0.55f, 0.70f, 0.76f, 0.9f);
     public enum CardStackPosition {
         Top,
         BehindHorz,
@@ -936,7 +938,15 @@ public class CardRenderer {
             }
             if (!unselectable && FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS)
                     && MatchController.instance.isActionable(card)) {
-                g.drawRect(BORDER_THICKNESS, parseActionableHighlightColor(), cx, cy, cw, ch);
+                if (ZoneType.Battlefield.equals(card.getZone())) {
+                    Color accent = parseActionableHighlightColor();
+                    float radius = Math.min(cw, ch) * 0.055f;
+                    g.drawRoundRect(BORDER_THICKNESS, FSkinColor.alphaColor(accent, 0.28f),
+                            cx - 1, cy - 1, cw + 2, ch + 2, radius);
+                    g.drawRoundRect(BORDER_THICKNESS, accent, cx, cy, cw, ch, radius);
+                } else {
+                    g.drawRect(BORDER_THICKNESS, parseActionableHighlightColor(), cx, cy, cw, ch);
+                }
             }
             if (FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_AUTOTAP_PREVIEW)
                     && MatchController.instance.getActionableStrength(card) >= 2) {
@@ -1314,13 +1324,20 @@ public class CardRenderer {
             g.drawOutlinedText(">" + card.getDamage() + "<", font, Color.RED, Color.WHITE, x, y - h + padding, w, h, false, Align.center, true);
         }
 
+        final boolean modern = ZoneType.Battlefield.equals(card.getZone());
+        if (modern) {
+            float radius = Math.min(h * 0.28f, w * 0.15f);
+            g.fillRoundRect(MODERN_STAT_BG, x, y, w, h, radius);
+            g.drawRoundRect(BORDER_THICKNESS, MODERN_STAT_EDGE, x, y, w, h, radius);
+        } else {
         g.fillRect(details.isVehicle() ? CardImageRenderer.VEHICLE_PTBOX_COLOR[0] :
                 details.isSpaceCraft() ? CardImageRenderer.SPACECRAFT_PTBOX_COLOR[0] : color, x, y, w, h);
         g.drawRect(BORDER_THICKNESS, Color.BLACK, x, y, w, h);
+        }
 
         x += padding;
         for (int i = 0; i < piecesCount; i++) {
-            g.drawText(listItemPtPieces.get(i), font, details.isVehicle() || details.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, false, Align.left, true);
+            g.drawText(listItemPtPieces.get(i), font, modern || details.isVehicle() || details.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, false, Align.left, true);
             x += listItemPtWidths[i];
         }
     }
