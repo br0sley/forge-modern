@@ -40,6 +40,8 @@ public class TargetingOverlay {
     private static final float ARROW_THICKNESS = Utils.scale(5);
     private static final float ARROW_SIZE = 3 * ARROW_THICKNESS;
     private static FSkinColor friendColor, foeAtkColor, foeDefColor;
+    private static final FSkinColor MODERN_ATTACK = FSkinColor.getStandardColor(new Color(0.95f, 0.34f, 0.28f, 0.85f));
+    private static final FSkinColor MODERN_BLOCK = FSkinColor.getStandardColor(new Color(0.35f, 0.72f, 0.95f, 0.85f));
 
     public enum ArcConnection {
         Friends,
@@ -190,11 +192,8 @@ public class TargetingOverlay {
                     if (blockers == null) continue;
                     blockInfoAttackers.add(attackingCard);
                     for (final CardView blockingCard : blockers) {
-                        // as before, a blocker arrow is drawn once while visiting the attacker and once while visiting the blocker
+                        // Queue each blocking relationship once, avoiding doubled opacity and overdraw.
                         addBlockPair(blockPairs, attackingCard, blockingCard, attackingCard);
-                        if (!blockingCard.equals(attackingCard)) {
-                            addBlockPair(blockPairs, blockingCard, blockingCard, attackingCard);
-                        }
                     }
                 }
                 if (playerViewSet != null) {
@@ -334,9 +333,11 @@ public class TargetingOverlay {
                 color = friendColor;
                 break;
             case FoesAttacking:
-                color = foeAtkColor;
+                color = Forge.isMobileAdventureMode ? foeAtkColor : MODERN_ATTACK;
                 break;
             case FoesBlocking:
+                color = Forge.isMobileAdventureMode ? foeDefColor : MODERN_BLOCK;
+                break;
             case FoesStackTargeting:
                 color = foeDefColor;
         }
