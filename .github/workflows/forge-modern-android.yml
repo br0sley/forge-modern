@@ -1,6 +1,9 @@
 name: Forge Modern Android Build
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/forge-modern-android.yml']
 permissions:
   contents: read
 jobs:
