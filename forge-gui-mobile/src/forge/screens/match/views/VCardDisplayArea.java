@@ -427,6 +427,9 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         return 0f;
     }
 
+    // Extra space between independent groups, never between attached or stacked cards.
+    protected float getGroupSpacing(float cardHeight) { return 0f; }
+
     //lays the cards out from startX, returns the x the last one ends at
     private float layoutCards(float startX, float visibleHeight) {
         orderedCards.get().clear();
@@ -437,8 +440,11 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         float cardHeight = visibleHeight;
         float cardWidth = getCardWidth(cardHeight);
 
+        boolean firstGroup = true;
         for (CardAreaPanel cardPanel : new ArrayList<>(cardPanels.get())) {
             if (cardPanel != null) {
+                if (!firstGroup) { x += getGroupSpacing(cardHeight); }
+                firstGroup = false;
                 int count = addCards(cardPanel, x, y, cardWidth, cardHeight);
                 x += cardWidth + (count - 1) * cardWidth * getCardStackOffset();
             }
