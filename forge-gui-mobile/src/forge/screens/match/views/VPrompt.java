@@ -156,7 +156,7 @@ public class VPrompt extends FContainer {
         lblMessage = add(new MessageLabel());
         lblMessage.setLeft(BTN_WIDTH);
         lblMessage.setHeight(HEIGHT);
-        btnOk = add(new FButton(okText, okCommand));
+        btnOk = add(new PrimaryButton(okText, okCommand));
         btnCancel = add(new CancelButton(cancelText, e -> onCancelPressed(cancelCommand, e)));
         btnUndo = add(new UndoButton());
         btnMenu = add(new MenuButton());
@@ -307,7 +307,32 @@ public class VPrompt extends FContainer {
      * The Cancel button. While an undo is possible the game labels it "Undo (n)"; with the separate undo button that
      * turns into the round undo button and Cancel stays End Turn.
      */
+    private class PrimaryButton extends FButton {
+        PrimaryButton(String text, FEventHandler command) { super(text, command); }
+        @Override public void draw(Graphics g) {
+            if (!overMatch || Forge.isMobileAdventureMode) { super.draw(g); return; }
+            drawModernAction(g, this, true);
+        }
+    }
+
+    private void drawModernAction(Graphics g, FButton button, boolean primary) {
+        float w = button.getWidth(), h = button.getHeight(), inset = Utils.scale(4);
+        Color fill = !button.isEnabled() ? new Color(0.16f, 0.20f, 0.26f, 1f)
+                : primary ? new Color(0.10f, 0.43f, 0.48f, 1f) : new Color(0.23f, 0.29f, 0.37f, 1f);
+        if (button.isHovered() && button.isEnabled()) fill = fill.cpy().lerp(Color.WHITE, 0.15f);
+        g.fillRect(fill, inset, inset, w - 2 * inset, h - 2 * inset);
+        String label = button.getText();
+        if (!StringUtils.isEmpty(label)) {
+            g.drawText(label, button.getFont(), button.isEnabled() ? Color.WHITE : Color.LIGHT_GRAY,
+                    inset * 2, inset, w - 4 * inset, h - 2 * inset, true, Align.center, true);
+        }
+    }
+
     private class CancelButton extends FButton {
+        @Override public void draw(Graphics g) {
+            if (!overMatch || Forge.isMobileAdventureMode) { super.draw(g); return; }
+            drawModernAction(g, this, false);
+        }
         private CancelButton(String text, FEventHandler command) {
             super(text, command);
         }
@@ -381,6 +406,11 @@ public class VPrompt extends FContainer {
 
     @Override
     protected void drawBackground(Graphics g) {
+        if (overMatch && !Forge.isMobileAdventureMode) {
+            g.fillRect(new Color(0.07f, 0.10f, 0.15f, 0.98f), 0, 0, getWidth(), getHeight());
+            g.fillRect(new Color(0.25f, 0.38f, 0.45f, 1f), 0, 0, getWidth(), Utils.scale(1));
+            return;
+        }
         if (isFrostedMatch()) {
             //the match's own prompt lets the background show through, a dialog's prompt must hide what is behind it
             g.fillRect(overMatch ? COMPACT_SCRIM : GLASS_SOLID, 0, 0, getWidth(), getHeight());
