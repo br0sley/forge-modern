@@ -36,8 +36,8 @@ public class VUnifiedPhase extends FDisplayObject {
         PhaseType.COMBAT_DAMAGE, PhaseType.COMBAT_END, PhaseType.MAIN2, PhaseType.END_OF_TURN, PhaseType.CLEANUP
     };
 
-    private static final FSkinFont NAME_FONT = FSkinFont.get(13);
-    private static final FSkinFont CAPTION_FONT = FSkinFont.get(11);
+    private static final FSkinFont NAME_FONT = FSkinFont.card(14);
+    private static final FSkinFont CAPTION_FONT = FSkinFont.card(11);
     private static final FSkinFont PLAYER_FONT = FSkinFont.get(12);
     private static final float OPEN_SECONDS = 0.16f;
     private static final float PAD_X = Utils.scale(14); //space left and right of the phase name
@@ -151,9 +151,16 @@ public class VUnifiedPhase extends FDisplayObject {
         final float arrow = getArrowSize();
         if (!Forge.isMobileAdventureMode && turn != null) {
             float textW = w - 3 * padX - 2 * arrow;
-            g.drawText("Turn " + gv.getTurn() + " / " + turn.getName(), CAPTION_FONT, Color.WHITE,
+            boolean mine = turn.equals(MatchController.instance.getCurrentPlayer());
+            String caption = mine ? "Your turn · " + gv.getTurn() : turn.getName() + " · Turn " + gv.getTurn();
+            g.drawText(caption, CAPTION_FONT, Color.WHITE,
                     padX, 0, textW, h * 0.46f, false, Align.center, true);
-            g.drawText(getPhaseName(phase), NAME_FONT, textColor,
+            String step = getPhaseName(phase);
+            if ("Main 1".equals(step)) { step = "Before combat"; }
+            if ("Main 2".equals(step)) { step = "After combat"; }
+            if ("Declare Attackers".equals(step)) { step = "Attacks"; }
+            if ("Declare Blockers".equals(step)) { step = "Blocks"; }
+            g.drawText(step, NAME_FONT, textColor,
                     padX, h * 0.40f, textW, h * 0.50f, false, Align.center, true);
             int active = phase == PhaseType.UNTAP ? 0 : java.util.Arrays.asList(ORDER).indexOf(phase);
             float segment = textW / ORDER.length;

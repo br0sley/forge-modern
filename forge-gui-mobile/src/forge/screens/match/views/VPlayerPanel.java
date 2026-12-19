@@ -38,9 +38,9 @@ import forge.util.Utils;
 import org.apache.commons.text.WordUtils;
 
 public class VPlayerPanel extends FContainer {
-    private static final FSkinFont LIFE_FONT = FSkinFont.get(18);
-    private static final FSkinFont INFO_FONT = FSkinFont.get(12);
-    private static final FSkinFont INFO2_FONT = FSkinFont.get(11);
+    private static final FSkinFont LIFE_FONT = FSkinFont.card(20);
+    private static final FSkinFont INFO_FONT = FSkinFont.card(12);
+    private static final FSkinFont INFO2_FONT = FSkinFont.card(11);
 
     private static FSkinColor getInfoForeColor() {
         if (Forge.isMobileAdventureMode)
@@ -131,7 +131,8 @@ public class VPlayerPanel extends FContainer {
 
     /** @return true when one phase label next to the stack menu replaces the per panel phase labels (compact layout only) */
     public static boolean isUnifiedPhase() {
-        if (!isCompactLayout()) { return false; }
+        if (!isCompactLayout() && (Forge.isLandscapeMode() || Forge.isMobileAdventureMode
+                || MatchController.getView() == null || !MatchController.getView().hasSinglePrompt())) { return false; }
         if (unifiedPhaseCache < 0) { reloadUnifiedPhase(); }
         return unifiedPhaseCache > 0;
     }
@@ -413,6 +414,44 @@ public class VPlayerPanel extends FContainer {
 
     public Iterable<InfoTab> getTabs() {
         return tabs;
+    }
+
+    // Resize the open hand without changing zone selection or hiding legal responses.
+    private float actionReserve;
+    public void setActionReserve(float width) {
+        if (actionReserve != width) {
+            actionReserve = width;
+            revalidate();
+        }
+    }
+    private boolean cornerHand;
+    public boolean hasCornerHand() { return cornerHand; }
+    public void setCornerHand(boolean value) {
+        if (cornerHand != value) {
+            cornerHand = value;
+            revalidate();
+        }
+    }
+
+    private boolean inCombat;
+    private boolean expandedDuringCombat;
+
+    public boolean compactCombatHand() {
+        return !cornerHand && inCombat && !expandedDuringCombat && Forge.isLandscapeMode()
+                && selectedTab instanceof InfoTabZone zone && zone.zoneType == ZoneType.Hand;
+    }
+
+    public void setCombatLayout(boolean combat) {
+        if (inCombat == combat) { return; }
+        boolean wasCompact = compactCombatHand();
+        inCombat = combat;
+        expandedDuringCombat = false;
+        if (wasCompact != compactCombatHand()) { refreshHandSize(); }
+    }
+
+    private void refreshHandSize() {
+        revalidate();
+        if (MatchController.getView() != null) { MatchController.getView().revalidate(); }
     }
 
     public InfoTab getSelectedTab() {
@@ -760,6 +799,7 @@ public class VPlayerPanel extends FContainer {
 
     @Override
     protected void doLayout(float width, float height) {
+        avatar.setFramed(!Forge.isMobileAdventureMode && !forMultiPlayer && (!Forge.isLandscapeMode() || isCompactLayout()));
         if (Forge.isLandscapeMode()) {
             doLandscapeLayout(width, height);
             return;
@@ -781,7 +821,9 @@ public class VPlayerPanel extends FContainer {
         if (avatarHeight < VAvatar.HEIGHT) {
             indicatorScale = 0.6f;
         }
-        float h = phaseIndicator.getPreferredHeight(w) * indicatorScale;
+        boolean headerPhase = isUnifiedPhase();
+        phaseIndicator.setVisible(!headerPhase);
+        float h = headerPhase ? 0 : phaseIndicator.getPreferredHeight(w) * indicatorScale;
         phaseIndicator.setBounds(x, height - h, w, h);
 
         float y = height - avatarHeight;
@@ -794,10 +836,11 @@ public class VPlayerPanel extends FContainer {
         y = height - avatarHeight;
         avatar.setPosition(0, y);
 
-        float lifeLabelWidth = LIFE_FONT.getBounds("99").width * 1.2f * indicatorScale; //make just wide enough for 2-digit life totals
+        float lifeLabelWidth = LIFE_FONT.getBounds("99").width * 1.45f * indicatorScale; //make just wide enough for 2-digit life totals
         float infoLabelHeight = avatarHeight - phaseIndicator.getHeight();
-        lblLife.setBounds(x, y, lifeLabelWidth, infoLabelHeight);
-        x += lifeLabelWidth;
+        float overlap = forMultiPlayer || Forge.isMobileAdventureMode ? 0f : Math.min(avatarHeight * 0.17f, lifeLabelWidth * 0.25f);
+        lblLife.setBounds(x - overlap, y, lifeLabelWidth, infoLabelHeight);
+        x += lifeLabelWidth - overlap;
 
         List<InfoTab> shown = shownTabs;
         shown.clear();
@@ -837,7 +880,7 @@ public class VPlayerPanel extends FContainer {
         }
 
         //this is used for landscape so set this to 0
-        field.setContentAlignment(0f);
+        field.setContentAlignment(0.5f);
         field.setFieldModifier(0);
     }
 
@@ -865,6 +908,9 @@ public class VPlayerPanel extends FContainer {
         float y = isCompactLayout() ? COMPACT_PANEL_PAD_TOP : 0f;
         avatar.setPosition(x + (tabColWidth - avatar.getWidth()) / 2, y);
         y += avatar.getHeight();
+        if (isCompactLayout() && !Forge.altPlayerLayout && !forMultiPlayer && !Forge.isMobileAdventureMode) {
+            y -= Math.min(avatar.getHeight() * 0.17f, LIFE_FONT.getLineHeight() * 0.28f);
+        }
 
         lblLife.setBounds(x, Forge.altPlayerLayout ? 0 : y, tabColWidth, Forge.altPlayerLayout ? INFO_FONT.getLineHeight() : LIFE_FONT.getLineHeight());
         if (Forge.altPlayerLayout) {
@@ -923,7 +969,7 @@ public class VPlayerPanel extends FContainer {
         final boolean doubleTabs = isDoubleTabs();
         final float minCell = doubleTabs ? COMPACT_MIN_CELL : Math.max(COMPACT_MIN_CELL, getCompactMinColumnWidth() * COMPACT_MIN_CELL_RATIO);
         final float budget = height - COMPACT_PANEL_PAD_TOP - lifeHeight - getCompactPhaseSpace() - 2 * TAB_COLUMN_PAD - (doubleTabs ? COMPACT_DOUBLE_ROWS : COMPACT_MAX_VISIBLE_TABS) * minCell;
-        final float limit = Math.min(compactAvatarNatural * 0.8f, Math.min(budget, height * COMPACT_MAX_AVATAR_RATIO));
+        final float limit = Math.min(compactAvatarNatural * 0.94f, Math.min(budget, height * COMPACT_MAX_AVATAR_RATIO));
         final float size = Math.round(Math.max(Math.min(COMPACT_MIN_AVATAR, compactAvatarNatural), limit));
         if (Math.abs(avatar.getWidth() - size) > 0.5f || avatar.getHeight() != avatar.getWidth()) {
             avatar.setSize(size, size);
@@ -990,7 +1036,7 @@ public class VPlayerPanel extends FContainer {
 
     //width of one of the two tab columns of the double tab layout
     private float getCompactDoubleCell() {
-        return Math.max(Math.round(avatar.getWidth() * 0.9f), Math.round(TAB_MIN_ICON * 2f));
+        return Math.max(Math.round(avatar.getWidth() * 0.76f), Math.round(TAB_MIN_ICON * 2f));
     }
 
     //Double tab layout: every zone tab at once in two columns, in the order of the desktop version, so nothing scrolls:
@@ -1266,6 +1312,39 @@ public class VPlayerPanel extends FContainer {
 
     //only what moves during slide animations: field, command zone and zone displays
     private void updateAnimatedLayout(float width, float height) {
+        if (cornerHand && selectedTab == zoneTabs.get(ZoneType.Hand)) {
+            float controls = isCompactLayout() ? tabColWidth + phaseIndicator.getOpenWidth()
+                    : tabColWidth + avatar.getWidth() * 0.6f;
+            float left = isCompactRight() ? 0 : controls;
+            updateCompactOverlayLayout(width, height, left, Math.max(1f, width - controls - commonTabWidth));
+            return;
+        }
+        // Shared-screen hands stay inside their own player's panel.
+        if (selectedTab instanceof InfoTabZone zone && zone.zoneType == ZoneType.Hand) {
+            float left = isCompactLayout() ? (isCompactRight() ? 0f : tabColWidth + phaseIndicator.getOpenWidth())
+                    : tabColWidth + avatar.getWidth() * 0.6f;
+            float right = isCompactLayout() ? (isCompactRight() ? tabColWidth + phaseIndicator.getOpenWidth() : 0f)
+                    : commonTabWidth;
+            float available = Math.max(1f, width - left - right);
+            float handHeight = Math.round(height * (compactCombatHand() ? 0.28f : 0.53f));
+            float band = handHeight * Math.max(slideProgress, commandProgress);
+            float top = isFlipped() ? 0f : height - handHeight;
+            float cmdWidth = Math.max(1, Math.min(commandZone.getCount(), 2)) * commandZone.getCardWidth(handHeight);
+            commandVisibleWidth = cmdWidth * commandProgress;
+            commandBoxVisibleWidth = commandVisibleWidth;
+            commandBoxLeft = left + available - commandVisibleWidth;
+            commandZone.setBounds(commandBoxLeft, top, cmdWidth, handHeight);
+            float slide = (handHeight - handHeight * slideProgress) * (isFlipped() ? -1f : 1f);
+            for (InfoTab tab : tabs) {
+                tab.setDisplayBounds(left, top + slide, Math.max(1f, available - commandVisibleWidth), handHeight);
+            }
+            field.setCommandZoneWidth(0);
+            field.setEndPadding(0f);
+            field.setFieldModifier(0);
+            field.setContentAlignment(0.5f);
+            field.setBounds(left, isFlipped() ? band : 0f, available, height - band);
+            return;
+        }
         if (isCompactLayout()) {
             updateCompactAnimatedLayout(width, height);
             return;
@@ -1296,7 +1375,7 @@ public class VPlayerPanel extends FContainer {
         for (InfoTab tab : tabs) {
             tab.setDisplayBounds(displayLeft, 0, displayAreaWidth, height);
         }
-        field.setContentAlignment(0f);
+        field.setContentAlignment(0.5f);
         field.setFieldModifier(0);
     }
 
@@ -1340,7 +1419,7 @@ public class VPlayerPanel extends FContainer {
                 tab.setDisplayBounds(sideLeft, 0, displayAreaWidth, height);
             }
         }
-        field.setContentAlignment(0f);
+        field.setContentAlignment(0.5f);
         field.setFieldModifier(0);
     }
 
@@ -1357,8 +1436,7 @@ public class VPlayerPanel extends FContainer {
             updateCompactOverlayLayout(width, height, x, regionWidth);
             return;
         }
-        final boolean handOpen = selectedTab instanceof InfoTabZone z && z.zoneType == ZoneType.Hand;
-        final float stripHeight = Math.round(height * (handOpen ? 0.40f : COMPACT_STRIP_RATIO));
+        final float stripHeight = Math.round(height * COMPACT_STRIP_RATIO);
         final float stripTop = flipped ? 0 : height - stripHeight;
         final float boxReveal = selectedTab == null ? 0f : slideProgress;
         final float bandHeight = stripHeight * Math.max(boxReveal, commandProgress);
@@ -1392,7 +1470,7 @@ public class VPlayerPanel extends FContainer {
             field.setContentAlignment(0.5f);
             field.setBounds(fieldX, flipped ? fieldBand : 0, fieldW, height - fieldBand);
         } else {
-            field.setContentAlignment(right ? 1f : 0f); //cards sit against the controls
+            field.setContentAlignment(0.5f);
             field.setBounds(x, flipped ? fieldBand : 0, regionWidth, height - fieldBand);
         }
         field.setFieldModifier(0);
@@ -1426,7 +1504,7 @@ public class VPlayerPanel extends FContainer {
             field.setContentAlignment(0.5f);
             field.setBounds(fieldX, 0, fieldW, height);
         } else {
-            field.setContentAlignment(isCompactRight() ? 1f : 0f);
+            field.setContentAlignment(0.5f);
             field.setBounds(x, 0, regionWidth, height);
         }
         final boolean covers = selectedTab != null && isBoxDisplay(selectedTab.getDisplayArea());
@@ -1438,7 +1516,7 @@ public class VPlayerPanel extends FContainer {
         final float outerCover = covers ? Math.max(0f, fieldRight - (boxEdge - boxWidth - COMPACT_ZONE_GAP)) : 0f;
         final float innerCover = commandProgress > 0 ? Math.max(0f, fieldRight - (boxEdge - cmdWidth - COMPACT_ZONE_GAP)) : 0f;
         field.setEndPadding(0f);
-        field.setZoneCovers(outerCover, innerCover);
+        field.setZoneCovers(outerCover, cornerHand ? Math.max(actionReserve, Math.max(outerCover, innerCover)) : innerCover);
         field.setFieldModifier(0);
     }
 
@@ -1606,8 +1684,13 @@ public class VPlayerPanel extends FContainer {
                 else { g.fillRect(tabBg, getWidth() - commonTabWidth, 0, commonTabWidth, getHeight()); }
             }
             if (isFrosted()) { //a rounded panel floating inside the column, so the background shows around it
-                //frosted glass: one flat translucent slate rectangle across the whole column, so panels leave no gaps
-                g.fillRect(COMPACT_GLASS, getColumnX(), 0, tabColWidth, getHeight());
+                if (isCompactLayout() && !forMultiPlayer && !Forge.isMobileAdventureMode) {
+                    float inset = Utils.scale(2);
+                    g.fillRoundRect(COMPACT_GLASS, getColumnX() + inset, tabColTop,
+                            tabColWidth - 2 * inset, Math.max(1, getHeight() - tabColTop - inset), Utils.scale(8));
+                } else {
+                    g.fillRect(COMPACT_GLASS, getColumnX(), 0, tabColWidth, getHeight());
+                }
                 if (isDoubleTabs()) { //a faint line between the two tab columns
                     final float mid = getColumnX() + tabColWidth / 2;
                     g.drawLine(1, COMPACT_GLASS_EDGE, mid, tabColTop, mid, getHeight());
@@ -1620,7 +1703,7 @@ public class VPlayerPanel extends FContainer {
         }
         float y;
         InfoTab infoTab = selectedTab;
-        if (infoTab != null) { //draw background and border for selected zone if needed
+        if (infoTab != null && !(infoTab instanceof InfoTabZone zone && zone.zoneType == ZoneType.Hand)) {
             VDisplayArea selectedDisplayArea = infoTab.getDisplayArea();
             float x = selectedDisplayArea == null ? 0 : selectedDisplayArea.getLeft();
             float w = selectedDisplayArea == null ? 0 : selectedDisplayArea.getWidth();
@@ -1790,7 +1873,19 @@ public class VPlayerPanel extends FContainer {
                 }
             } else {
                 if (poisonCounters == 0 && energyCounters == 0 && manaShards == 0) {
-                    g.drawText(lifeStr, LIFE_FONT, getInfoForeColor(), 0, 0, getWidth(), getHeight(), false, Align.center, true);
+                    if (!forMultiPlayer && !Forge.isMobileAdventureMode && (isCompactLayout() || !Forge.isLandscapeMode())) {
+                        float h = Math.min(getHeight() * 0.94f, getWidth() * 0.78f);
+                        float w = Math.min(getWidth(), Math.max(h * 1.45f, LIFE_FONT.getBounds(lifeStr).width + h * 0.45f));
+                        float x = (getWidth() - w) / 2;
+                        float rim = Math.max(1, h * 0.045f);
+                        float top = Forge.isLandscapeMode() ? 0 : (getHeight() - h) / 2;
+                        g.fillRoundRect(life <= 5 ? Color.SALMON : VAvatar.GOLD, x, top, w, h, h / 2);
+                        g.fillRoundRect(VAvatar.INK, x + rim, top + rim, w - 2 * rim, h - 2 * rim, h / 2 - rim);
+                        g.drawText(lifeStr, LIFE_FONT, life <= 5 ? Color.SALMON : Color.WHITE, x + 3 * rim, top,
+                                w - 6 * rim, h, false, Align.center, true);
+                    } else {
+                        g.drawText(lifeStr, LIFE_FONT, getInfoForeColor(), 0, 0, getWidth(), getHeight(), false, Align.center, true);
+                    }
                 } else {
                     float halfHeight = getHeight() / 2;
                     float textStart = halfHeight + Utils.scale(1);
@@ -1887,7 +1982,7 @@ public class VPlayerPanel extends FContainer {
             final FSkinImageInterface icon = getIcon();
             final float w = getWidth();
             final float h = getHeight();
-            final boolean hasValue = !value.isEmpty();
+            final boolean hasValue = !value.isEmpty() && (!"0".equals(value) || isSelected() || isHovered());
             final boolean rotated = lblLife.getRotate180();
 
             final float pad = INFO_TAB_PADDING_X;
@@ -1999,6 +2094,19 @@ public class VPlayerPanel extends FContainer {
                 return;
             }
             FSkinImageInterface icon = this.getIcon();
+            if (!forMultiPlayer && !Forge.isMobileAdventureMode && !lblLife.getRotate180() && getWidth() <= getHeight()) {
+                boolean countVisible = !value.isEmpty() && (!"0".equals(value) || isSelected() || isHovered());
+                float box = Math.min(getWidth() * 0.66f, getHeight() * 0.48f);
+                float scale = box / Math.max(1f, Math.max(icon.getWidth(), icon.getHeight()));
+                float iconW = icon.getWidth() * scale, iconH = icon.getHeight() * scale;
+                float center = getHeight() * (countVisible ? 0.36f : 0.5f);
+                g.drawImage(icon, (getWidth() - iconW) / 2, center - iconH / 2, iconW, iconH);
+                if (countVisible) {
+                    g.drawText(value, COMPACT_VALUE_FONT, getInfoForeColor(),
+                            0, getHeight() * 0.58f, getWidth(), getHeight() * 0.36f, false, Align.center, true);
+                }
+                return;
+            }
 
             //show image left of text if wider than tall
             if (getWidth() > getHeight()) {
@@ -2157,6 +2265,7 @@ public class VPlayerPanel extends FContainer {
     private void setCommandOpen(boolean open) {
         if (commandOpen == open) { return; }
         commandOpen = open;
+        if (cornerHand && MatchController.getView() != null) { MatchController.getView().revalidate(); }
         stopCommandAnimation();
         if (open) { commandZone.setVisible(true); }
         if (!Forge.isLandscapeMode() || getWidth() <= 0) {
@@ -2214,6 +2323,20 @@ public class VPlayerPanel extends FContainer {
      */
     public class InfoTabZone extends InfoTabSingleDisplay {
         public final ZoneType zoneType;
+
+        @Override
+        public boolean tap(float x, float y, int count) {
+            if (zoneType == ZoneType.Hand && inCombat && Forge.isLandscapeMode()) {
+                boolean expand = compactCombatHand();
+                expandedDuringCombat = true;
+                if (expand) {
+                    refreshHandSize();
+                    return true;
+                }
+            }
+            return super.tap(x, y, count);
+        }
+
         @Override
         protected boolean isCommonZone() { return COMMON_ZONES.contains(zoneType); }
 

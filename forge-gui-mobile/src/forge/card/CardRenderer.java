@@ -38,6 +38,7 @@ import forge.card.mana.ManaCost;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.card.CounterType;
+import forge.game.card.CounterEnumType;
 import forge.game.keyword.Keyword;
 import forge.game.zone.ZoneType;
 import forge.gui.card.CardDetailUtil;
@@ -53,7 +54,7 @@ import forge.screens.match.MatchController;
 import forge.toolbox.FList;
 import forge.toolbox.FSelectionBox;
 
-import static forge.assets.FSkin.getDefaultSkinFile;
+
 
 public class CardRenderer {
     private static final ArrayList<String> listItemPtPieces = new ArrayList<>(8);
@@ -66,7 +67,9 @@ public class CardRenderer {
     private static final Color MODERN_ATTACK = new Color(0.95f, 0.34f, 0.28f, 1f);
     private static final Color MODERN_BLOCK = new Color(0.35f, 0.72f, 0.95f, 1f);
     private static final Color MODERN_STAT_BG = new Color(0.045f, 0.075f, 0.11f, 0.96f);
-    private static final Color MODERN_STAT_EDGE = new Color(0.55f, 0.70f, 0.76f, 0.9f);
+    private static final Color MODERN_STAT_EDGE = new Color(0.96f, 0.76f, 0.40f, 1f);
+    private static final Color BRONZE = new Color(0.51f, 0.32f, 0.14f, 1f);
+    private static final Color SAPPHIRE = new Color(0.035f, 0.15f, 0.28f, 1f);
     public enum CardStackPosition {
         Top,
         BehindHorz,
@@ -827,14 +830,96 @@ public class CardRenderer {
                 x + padding * 0.5f, y + padding * 0.4f, w - padding, h * 0.4f);
     }
 
+    private static final Color IVORY = new Color(1f, 0.95f, 0.81f, 1f);
+    private static final Color CONTACT = new Color(0.005f, 0.009f, 0.018f, 0.52f);
+    private static final Color SHADE = new Color(0.005f, 0.009f, 0.018f, 0.23f);
+    private static final Color TITLE_GLASS = new Color(0.018f, 0.035f, 0.055f, 0.78f);
+    private static final TextureRegion battlefieldCrop = new TextureRegion();
+
+    private static void drawPieceTitle(Graphics g, String name, float x, float y, float w, float h) {
+        float width = w * 0.87f;
+        FSkinFont font = FSkinFont.forCardHeight(Math.round(h * 0.115f));
+        while (font.canShrink() && font.getBounds(name).width > width) {
+            font = font.shrink();
+        }
+        if (font.getBounds(name).width > width) {
+            float room = width - font.getBounds("...").width;
+            int end = font.computeVisibleGlyphs(name, 0, name.length(), room);
+            if (end <= 0) { return; }
+            if (Character.isHighSurrogate(name.charAt(end - 1))) { end--; }
+            name = name.substring(0, end).stripTrailing() + "...";
+        }
+        g.drawText(name, font, IVORY, x + (w - width) / 2, y + h * 0.022f, width, h * 0.16f,
+                false, Align.center, true);
+    }
+
+    private static void drawPieceShadow(Graphics g, float x, float y, float w, float h) {
+        float spread = w * 0.035f;
+        g.fillRoundRect(SHADE, x - spread, y + spread, w + 2 * spread, h + spread, w * 0.10f);
+        g.fillRoundRect(CONTACT, x, y + spread, w, h, w * 0.075f);
+    }
+
+    // Keep the individual payment requirements visible, including X, hybrid and true zero.
+    private static void drawCostBadge(Graphics g, ManaCost cost, float x, float y, float width, float size) {
+        if (cost == null || cost.isNoCost() || width <= 0 || size <= 0) { return; }
+        int count = cost.getGlyphCount();
+        if (count < 1) { return; }
+        size = Math.min(size, width / (count + 0.42f));
+        float rim = size * 0.055f;
+        float boxW = (count + 0.42f) * size;
+        float boxH = size * 1.29f;
+        float radius = boxH * 0.48f;
+        g.fillRoundRect(MODERN_STAT_BG, x, y + rim * 2, boxW, boxH, radius);
+        g.fillRoundRect(MODERN_STAT_EDGE, x, y, boxW, boxH, radius);
+        g.fillRoundRect(SAPPHIRE, x + rim, y + rim, boxW - 2 * rim, boxH - 2 * rim, radius - rim);
+        CardFaceSymbols.drawManaCost(g, cost, x + size * 0.21f, y + size * 0.145f, size);
+    }
+
+    /** The hand reserves space outside the printed face for the payment symbols. */
+    public static void drawHandCost(Graphics g, CardView card, float width, float height) {
+        if (card.isFaceDown() || !MatchController.instance.mayView(card)) { return; }
+        boolean split = card.isSplitCard() && card.hasAlternateState();
+        int rows = split ? 2 : 1;
+        float rowHeight = height * 0.16f / rows;
+        for (int row = 0; row < rows; row++) {
+            CardStateView state = !split ? card.getCurrentState()
+                    : row == 0 ? card.getLeftSplitState() : card.getRightSplitState();
+            ManaCost cost = state.getManaCost();
+            if (cost == null || cost.isNoCost()) { continue; }
+            float size = Math.min(rowHeight * 0.69f, width * 0.92f / (cost.getGlyphCount() + 0.42f));
+            float badgeW = size * (cost.getGlyphCount() + 0.42f);
+            float left = (width - badgeW) / 2;
+            float top = (row - rows) * rowHeight + height * 0.018f;
+            // Seat the badge on a short metal tab above the printed title.
+            if (row == rows - 1) {
+                g.fillGradientRect(BRONZE, MODERN_STAT_EDGE, true, left + badgeW * 0.18f,
+                        top + size * 0.75f, badgeW * 0.64f, -top - size * 0.75f + forge.toolbox.FCardPanel.PADDING);
+            }
+            drawCostBadge(g, cost, left, top, badgeW, size);
+        }
+    }
+
+    // Only replace the five ordinary basic names. Snow and nonbasic lands retain their identity.
+    private static String basicSymbol(CardStateView state) {
+        if (!state.isBasicLand() || state.isCreature()) { return null; }
+        return switch (state.getName()) {
+            case "Plains" -> "W";
+            case "Island" -> "U";
+            case "Swamp" -> "B";
+            case "Mountain" -> "R";
+            case "Forest" -> "G";
+            default -> null;
+        };
+    }
+
     /** Compact battlefield presentation; full card images remain available in the zoom view. */
     private static boolean drawModernBattlefieldArt(Graphics g, CardView card, float x, float y, float w, float h) {
         if (!ZoneType.Battlefield.equals(card.getZone()) || !MatchController.instance.mayView(card)
-                || card.isFaceDown() || card.isSplitCard() || card.isFlipCard() || card.hasAlternateState()
-                || card.getDamage() > 0 || CardRendererUtils.getFoilIndex(card) > 0) {
+                || card.isFaceDown() || card.isSplitCard() || card.isFlipCard() || card.hasAlternateState()) {
             return false;
         }
         CardTypeView type = card.getCurrentState().getType();
+        if (!type.isCreature() && (card.getDamage() > 0 || CardRendererUtils.getFoilIndex(card) > 0)) { return false; }
         if ((!type.isCreature() && !type.isLand()) || type.hasSubtype("Saga")
                 || type.hasSubtype("Class") || type.hasSubtype("Case") || type.isPlaneswalker() || type.isBattle()) {
             return false;
@@ -843,13 +928,29 @@ public class CardRenderer {
         if (art == null || art == CardImageRenderer.forgeArt || art.getWidth() <= 0 || art.getHeight() <= 0) {
             return false;
         }
-        float inset = w * 0.035f;
-        float radius = w * 0.06f;
-        g.fillRoundRect(MODERN_STAT_BG, x, y, w, h, radius);
+        float inset = Math.max(1f, w * 0.032f);
         float artW = w - 2 * inset;
-        float artH = Math.min(h * 0.68f, artW * art.getHeight() / art.getWidth());
-        g.drawImage(art, x + inset, y + (h - artH) * 0.46f, artW, artH);
-        g.drawRoundRect(BORDER_THICKNESS, MODERN_STAT_EDGE, x, y, w, h, radius);
+        float artH = h - 2 * inset;
+        if (artW <= 0 || artH <= 0) { return false; }
+        // Some land frames (including KLR) have a central medallion below the printed title.
+        int trim = type.isLand() ? Math.round(art.getHeight() * 0.105f) : 0;
+        float sourceH = art.getHeight() - trim;
+        float scale = Math.max(artW / art.getWidth(), artH / sourceH);
+        int sw = Math.max(1, Math.round(artW / scale));
+        int sh = Math.max(1, Math.round(artH / scale));
+        battlefieldCrop.setRegion(art.getTextureRegion(), Math.round((art.getWidth() - sw) / 2),
+                trim + Math.round((sourceH - sh) / 2), sw, sh);
+        drawPieceShadow(g, x, y, w, h);
+        g.fillRoundRect(BRONZE, x, y, w, h, w * 0.085f);
+        g.fillRoundRect(MODERN_STAT_EDGE, x + inset * 0.4f, y + inset * 0.35f,
+                w - inset * 0.8f, h - inset * 1.2f, w * 0.065f);
+        g.drawImage(battlefieldCrop, x + inset, y + inset, artW, artH);
+        if (!type.isCreature() && basicSymbol(card.getCurrentState()) == null) {
+            g.fillGradientRect(TITLE_GLASS, NAME_OVERLAY_SHADE_TOP, true, x + inset, y + inset, artW, h * 0.16f);
+            g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, Color.CLEAR, true, x + inset, y + inset + h * 0.16f, artW, h * 0.12f);
+            g.fillGradientRect(MODERN_STAT_EDGE, BRONZE, false, x + inset, y + inset + h * 0.16f, artW, inset * 0.32f);
+        }
+        g.fillGradientRect(Color.CLEAR, CONTACT, true, x + inset, y + h - inset - h * 0.24f, artW, h * 0.24f);
         return true;
     }
 
@@ -862,8 +963,12 @@ public class CardRenderer {
         cy = y;
         cw = w;
         ch = h;
-        boolean modernArt = !stackview && !showAltState && !isChoiceList && pos == CardStackPosition.Top
+        boolean hand = !stackview && !isChoiceList && ZoneType.Hand.equals(card.getZone());
+        boolean modernArt = !stackview && !showAltState && !isChoiceList
+                && (pos == CardStackPosition.Top || (pos == CardStackPosition.BehindHorz
+                    && canShow && !card.isFaceDown() && card.getCurrentState().isLand()))
                 && drawModernBattlefieldArt(g, card, x, y, w, h);
+        if (hand && pos == CardStackPosition.Top) { drawPieceShadow(g, x, y, w, h); }
         if (!modernArt) {
             drawCard(g, card, x, y, w, h, pos, showAltState, isChoiceList, false);
         }
@@ -891,7 +996,8 @@ public class CardRenderer {
         boolean onTop = (pos == CardStackPosition.Top);
         // Paint the name shade before drawing counters, ability icons and other overlays,
         // so those indicators remain at their normal brightness.
-        if (!modernArt && hasNameShade(card, cw, ch)) {
+        boolean onField = ZoneType.Battlefield.equals(card.getZone());
+        if (!onField && !hand && !modernArt && hasNameShade(card, cw, ch)) {
             drawNameShade(g, cx, cy, cw, ch);
         }
         if (canShow && ZoneType.Battlefield.equals(card.getZone())) {
@@ -908,7 +1014,7 @@ public class CardRenderer {
             }
         }
 
-        if (canShow && CardRendererUtils.showCardIdOverlay(card)) {
+        if (!hand && !ZoneType.Battlefield.equals(card.getZone()) && canShow && CardRendererUtils.showCardIdOverlay(card)) {
             FSkinFont idFont = FSkinFont.forHeight(h * 0.11f);
             float idHeight = idFont.getCapHeight();
             g.drawOutlinedText(String.valueOf(card.getId()), idFont, Color.WHITE, Color.BLACK, x + padding, y + h - idHeight - padding, w, h, false, Align.left, false);
@@ -963,7 +1069,8 @@ public class CardRenderer {
             CardFaceSymbols.drawSymbol("sacrifice", g, (x + (w / 2)) - sacSymbolSize / 2, (y + (h / 2)) - sacSymbolSize / 2, otherSymbolsSize, otherSymbolsSize);
         }
 
-        if (onTop && CardRendererUtils.showCardPowerOverlay(card) && (canShow || card.isFaceDown())) { //make sure card p/t box appears on top
+        boolean creatureArt = modernArt && details.isCreature();
+        if (!hand && onTop && (creatureArt || CardRendererUtils.showCardPowerOverlay(card)) && (canShow || card.isFaceDown())) { //make sure card p/t box appears on top
             //only needed if on top since otherwise P/T will be hidden
             drawPtBox(g, card, details, color, x, y, w, h);
         }
@@ -1013,27 +1120,26 @@ public class CardRenderer {
             }
             drawIgnoredForAutoPass(g, card, cx + ((cw * 2) / 2.3f), iconY, cw / 5.5f);
         }
+        boolean costBadge = canShow && !isFaceDown && !isChoiceList && !stackview && onTop
+                && ZoneType.Battlefield.equals(card.getZone());
+        if (costBadge) {
+            drawCostBadge(g, details.getManaCost(), cx + cw * 0.04f, cy + ch * (creatureArt ? 0.032f : 0.205f),
+                    cw * (creatureArt ? 0.78f : 0.90f), cw * (creatureArt ? 0.195f : 0.155f));
+        }
         //draw name and mana cost overlays if card is small or default card image being used
-        if ((modernArt || h <= NAME_COST_THRESHOLD) && canShow) {
-            if (modernArt || CardRendererUtils.showCardNameOverlay(card)) {
-                float multiplier;
-                switch (Forge.extrawide) {
-                    case "default":
-                        multiplier = 0.145f; //good for tablets with 16:10 or similar
-                        break;
-                    case "wide":
-                        multiplier = 0.150f;
-                        break;
-                    case "extrawide":
-                        multiplier = 0.155f; //good for tall phones with 21:9 or similar
-                        break;
-                    default:
-                        multiplier = 0.150f;
-                        break;
-                }
-                g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false);
+        String basic = modernArt ? basicSymbol(details) : null;
+        if (basic != null && onTop) {
+            float size = cw * 0.29f;
+            CardFaceSymbols.drawSymbol(basic, g, cx + cw * 0.075f, cy + ch * 0.055f, size, size);
+        }
+        if (!hand && !creatureArt && basic == null && (modernArt ? onTop : !onField && h <= NAME_COST_THRESHOLD) && canShow) {
+            if (modernArt) {
+                drawPieceTitle(g, CardTranslation.getTranslatedName(details.getName()), cx, cy, cw, ch);
+            } else if (CardRendererUtils.showCardNameOverlay(card)) {
+                g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(ch * 0.105f),
+                        cx + cw * 0.045f, cy + ch * 0.01f, cw * 0.91f, ch * 0.17f, false, Align.center, true);
             }
-            if (!modernArt && CardRendererUtils.showCardManaCostOverlay(card)) {
+            if (!costBadge && !modernArt && CardRendererUtils.showCardManaCostOverlay(card)) {
                 boolean showPerpetualManaCost = CardRendererUtils.showCardPerpetualManaCostOverlay();
                 float manaSymbolSize = w / 4.5f;
                 if (card.isSplitCard() && card.hasAlternateState() && !card.isFaceDown() && card.getZone() != ZoneType.Stack && card.getZone() != ZoneType.Battlefield) {
@@ -1070,15 +1176,14 @@ public class CardRenderer {
             abiCount += 1;
         }
         if (card.isSick()) {
-            Texture spiral = Forge.getAssets().getTexture(getDefaultSkinFile("spiral.png"), false);
-            if (spiral != null) {
-                g.drawRotatedImage(spiral, cx, cy, cw, ch, cx + cw / 2f, cy + ch / 2f, -(Forge.deltaTime * 16f));
-            } else {
-                //old indicator
-                CardFaceSymbols.drawSymbol("summonsick", g, abiX, abiY, cw / 4.7f, cw / 4.7f);
-                abiY += abiSpace + 1.7f;
-                abiCount += 1;
-            }
+            // Keep the illustration visible while still marking summoning sickness.
+            float size = cw * 0.21f;
+            float left = cx + cw - size - cw * 0.035f;
+            float top = Math.max(abiY, cy + ch * 0.23f);
+            g.fillCircle(MODERN_STAT_BG, left + size / 2, top + size / 2, size * 0.57f);
+            CardFaceSymbols.drawSymbol("summonsick", g, left, top, size, size);
+            abiY = top + abiSpace;
+            abiCount++;
         }
         if (card.isPhasedOut()) {
             CardFaceSymbols.drawSymbol("phasing", g, abiX, abiY, cw / 4.7f, cw / 4.7f);
@@ -1164,6 +1269,22 @@ public class CardRenderer {
             final int numberOfCounters = counterEntry.getCount();
 
             if (font != null && numberOfCounters > 0) {
+                if (ZoneType.Battlefield.equals(card.getZone())
+                        && (counter.is(CounterEnumType.P1P1) || counter.is(CounterEnumType.M1M1))) {
+                    // The P/T badge already reflects the bonus. Show the signed count only.
+                    boolean positive = counter.is(CounterEnumType.P1P1);
+                    float diameter = Math.min(w * 0.36f, h * 0.24f);
+                    float midX = x + diameter / 2;
+                    float midY = spaceFromTopOfCard + counterBoxHeight / 2
+                            - currentCounter * (counterBoxHeight + counterBoxSpacing);
+                    g.fillCircle(MODERN_STAT_BG, midX, midY, diameter / 2);
+                    g.drawText((positive ? "+" : "-") + numberOfCounters, FSkinFont.card(12),
+                            positive ? Color.GREEN : MODERN_ATTACK, x, midY - diameter / 2,
+                            diameter, diameter, false, Align.center, true);
+                    currentCounter++;
+                    verticalLayout += counterBoxHeight;
+                    continue;
+                }
                 String counterValueStr = String.valueOf(numberOfCounters);
                 String displayName = counter.getCounterOnCardDisplayName();
 
@@ -1377,8 +1498,9 @@ public class CardRenderer {
         final boolean modern = ZoneType.Battlefield.equals(card.getZone());
         if (modern) {
             float radius = Math.min(h * 0.28f, w * 0.15f);
+            float rim = h * 0.055f;
+            g.fillRoundRect(MODERN_STAT_EDGE, x - rim, y - rim, w + 2 * rim, h + 2 * rim, radius + rim);
             g.fillRoundRect(MODERN_STAT_BG, x, y, w, h, radius);
-            g.drawRoundRect(BORDER_THICKNESS, MODERN_STAT_EDGE, x, y, w, h, radius);
         } else {
         g.fillRect(details.isVehicle() ? CardImageRenderer.VEHICLE_PTBOX_COLOR[0] :
                 details.isSpaceCraft() ? CardImageRenderer.SPACECRAFT_PTBOX_COLOR[0] : color, x, y, w, h);

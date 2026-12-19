@@ -1600,6 +1600,29 @@ public class Graphics implements Disposable {
         fillRoundRect(borderColor, x + 1, y + 1, w - 1.5f, h - 1.5f, (h - w) / 10);//used by zoom let some edges show...
     }
 
+    // A fan of paired triangles keeps the portrait inside its ring without a shader change.
+    private final float[] portraitVertices = new float[24 * 20];
+
+    public void drawPortrait(TextureRegion region, float x, float y, float diameter) {
+        float radius = diameter / 2;
+        float cx = adjustX(x) + radius, cy = adjustY(y, diameter) + radius;
+        float tint = batch.getPackedColor();
+        int offset = 0;
+        for (int i = 0; i < 24; i++) {
+            for (int j = 0; j < 4; j++) {
+                float angle = (2 * i + j - 1) * com.badlogic.gdx.math.MathUtils.PI / 24;
+                float dx = j == 0 ? 0 : com.badlogic.gdx.math.MathUtils.cos(angle);
+                float dy = j == 0 ? 0 : com.badlogic.gdx.math.MathUtils.sin(angle);
+                portraitVertices[offset++] = cx + dx * radius;
+                portraitVertices[offset++] = cy + dy * radius;
+                portraitVertices[offset++] = tint;
+                portraitVertices[offset++] = region.getU() + (region.getU2() - region.getU()) * (1 + dx) / 2;
+                portraitVertices[offset++] = region.getV() + (region.getV2() - region.getV()) * (1 - dy) / 2;
+            }
+        }
+        batch.draw(region.getTexture(), portraitVertices, 0, offset);
+    }
+
     public void drawAvatarImage(FImage image, float x, float y, float w, float h, boolean drawGrayscale, float amount) {
         if (image == null)
             return;

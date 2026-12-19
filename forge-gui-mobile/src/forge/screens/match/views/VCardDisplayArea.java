@@ -217,7 +217,8 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         rotateCards180 = b0;
     }
 
-    private float getCardStackOffset() {
+    protected float getCardStackOffset() {
+        // Use the same reveal width for layout and scrolling, including attached equipment.
         return CARD_STACK_OFFSET;
     }
 
@@ -411,7 +412,7 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         float x = layoutCards(0f, visibleHeight);
         final float align = getContentAlignment();
         if (align > 0f && x > 0f && x < usable) { //fewer cards than fit: place them again, shifted
-            x = layoutCards(Math.round((usable - x) * align), visibleHeight);
+            x = layoutCards(Math.round(Math.max(0f, getAlignmentWidth(usable) - x) * align), visibleHeight);
             return new ScrollBounds(visibleWidth, visibleHeight);
         }
         return new ScrollBounds(Math.max(x + pad, visibleWidth), visibleHeight);
@@ -421,6 +422,8 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
     protected float getEndPadding() {
         return 0f;
     }
+
+    protected float getAlignmentWidth(float usable) { return usable; }
 
     //@return how far to the right (0 = left, 0.5 = centered, 1 = right) cards are placed when they don't fill the area
     protected float getContentAlignment() {
@@ -571,6 +574,20 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
             VPlayerPanel.InfoTab tab = pp.getSelectedTab();
             return tab instanceof VPlayerPanel.InfoTabZone z && z.zoneType == ZoneType.Hand;
         }
+        /** Never create or replace a panel for a delayed visual event. */
+        public static CardAreaPanel onField(CardView card) {
+            CardAreaPanel panel = allCardPanels.get(card.getId());
+            if (panel == null || panel.getCard().getZone() != ZoneType.Battlefield
+                    || !(panel.displayArea instanceof VField.FieldRow) || !panel.displayArea.isVisible()
+                    || panel.getWidth() <= 0 || panel.flight != null) { return null; }
+            return panel;
+        }
+
+        public float strikeAngle() {
+            return (displayArea != null && displayArea.rotateCards180 ? 180f : 0f)
+                    + (isTapped() ? getTappedAngle() : 0f);
+        }
+
         public static CardAreaPanel get(CardView card0) {
             CardAreaPanel cardPanel = allCardPanels.get(card0.getId());
             if (cardPanel == null || cardPanel.getCard() != card0) { //replace card panel if card copied
@@ -960,6 +977,8 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
                 }
                 flight = null;
             }
+            MatchScreen match = MatchController.getView();
+            if (match != null && match.isStriking(this)) { return; }
             if (displayArea != null && displayArea.rotateCards180) {
                 float padding = getPadding();
                 float x = padding;
@@ -977,6 +996,10 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
                 }
             } else {
                 super.draw(g);
+            }
+            if (displayArea instanceof VZoneDisplay zone && zone.getZoneType() == ZoneType.Hand
+                    && getCard().getZone() == ZoneType.Hand) {
+                forge.card.CardRenderer.drawHandCost(g, getCard(), getWidth(), getHeight());
             }
             if (ghostKind != GhostKind.NONE) {
                 drawGhostOverlay(g);

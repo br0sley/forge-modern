@@ -419,6 +419,9 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
 
     @Override
     public Void visit(final GameEventBlockersDeclared event) {
+        if (!event.blockers().isEmpty()) {
+            GuiBase.getInterface().invokeInEdtLater(() -> matchController.animateCombat(event));
+        }
         final Set<CardView> cards = new HashSet<>();
         for (final Multimap<CardView, CardView> kv : event.blockers().values()) {
             cards.addAll(kv.values());

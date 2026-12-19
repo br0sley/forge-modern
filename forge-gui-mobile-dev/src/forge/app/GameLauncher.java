@@ -135,7 +135,7 @@ public class GameLauncher {
             config.setResizable(false);
         }
         config.setHdpiMode(HdpiMode.Logical);
-        config.setTitle("Forge - " + versionString);
+        config.setTitle((Boolean.getBoolean("forge.compare") ? "Forge · Corner hand - " : "Forge - ") + versionString);
         config.setWindowListener(new Lwjgl3WindowAdapter() {
             @Override
             public boolean closeRequested() {
@@ -158,7 +158,7 @@ public class GameLauncher {
             }
         });
 
-        new Lwjgl3Application(start, config);
+        new Lwjgl3Application(Boolean.getBoolean("forge.capture") ? new FrameCapture(start) : start, config);
     }
 
     private static float getPrimaryScreenAspect() {

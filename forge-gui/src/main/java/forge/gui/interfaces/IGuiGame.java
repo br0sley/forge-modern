@@ -75,6 +75,10 @@ public interface IGuiGame {
 
     void showCombat();
 
+    /** Visual feedback only, after the defending player has finalized blocks. */
+    default void animateCombat(forge.game.event.GameEventBlockersDeclared event) {}
+
+
     default void showPromptMessage(PlayerView playerView, String message) {
         showPromptMessage(playerView, message, null);
     }

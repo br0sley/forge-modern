@@ -397,6 +397,12 @@ public class MatchController extends NetworkGuiGame {
     public void updatePhase(boolean saveState) {
         final PhaseType ph = getGameView().getPhase();
         if (ph != null) {
+            boolean combat = !ph.isBefore(PhaseType.COMBAT_BEGIN) && !ph.isAfter(PhaseType.COMBAT_END);
+            VPlayerPanel bottom = view.getBottomPlayerPanel();
+            if (bottom != null) {
+                bottom.setCombatLayout(combat && view.getPlayerPanelsList().size() == 2
+                        && getLocalPlayerCount() == 1 && !Forge.isMobileAdventureMode);
+            }
             // a team that shares its turns shows the phase on each of its players
             final List<PlayerView> takingTurn = getGameView().getPlayers().stream().filter(p -> p.sharesTeamWith(getGameView().getPlayerTurn())).collect(Collectors.toList());
             if (ph.isBefore(PhaseType.END_OF_TURN))
@@ -497,6 +503,13 @@ public class MatchController extends NetworkGuiGame {
             return abilities.get(0);
         }
         return SGuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblChooseAbilityToPlay"), abilities);
+    }
+
+    @Override
+    public void animateCombat(forge.game.event.GameEventBlockersDeclared event) {
+        if (view != null && Forge.getCurrentScreen() == view) {
+            view.strikes.start(event);
+        }
     }
 
     @Override

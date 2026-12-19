@@ -74,6 +74,12 @@ import forge.toolbox.FCardPanel;
 import forge.toolbox.FScrollPane;
 
 public class MatchScreen extends FScreen {
+    final CombatStrikes strikes = new CombatStrikes();
+
+    public boolean isStriking(CardAreaPanel panel) {
+        return strikes.inFlight(panel);
+    }
+
     public static FSkinColor getBorderColor() {
         if (Forge.isMobileAdventureMode)
             return FSkinColor.get(Colors.ADV_CLR_BORDERS);
@@ -174,7 +180,7 @@ public class MatchScreen extends FScreen {
 
         FMenuBar menuBar = (FMenuBar) getHeader();
         if (topPlayerPrompt == null) {
-            menuBar.setIconMode(VPlayerPanel::isCompactLayout); //compact layout: equal width tabs with icons from the topmenu atlas
+            menuBar.setIconMode(MatchScreen::useHeaderIcons); //compact layout: equal width tabs with icons from the topmenu atlas
             menuBar.addTab("", revealed, true);
             menuBar.addTab(Forge.getLocalizer().getMessage("lblGame"), gameMenu).setTopIcon("vmenu", false);
             menuBar.addTab(Forge.getLocalizer().getMessage("lblPlayers") + " (" + playerPanels.size() + ")", players).setTopIcon("vplayers", false);
@@ -392,6 +398,12 @@ public class MatchScreen extends FScreen {
         return viewWinLose;
     }
 
+    public boolean hasSinglePrompt() { return topPlayerPrompt == null; }
+
+    private static boolean useHeaderIcons() {
+        return VPlayerPanel.isCompactLayout() || (!Forge.isLandscapeMode() && !Forge.isMobileAdventureMode);
+    }
+
     public VPlayerPanel getBottomPlayerPanel() {
         return bottomPlayerPanel;
     }
@@ -436,8 +448,8 @@ public class MatchScreen extends FScreen {
             if (getHeader().getWidth() != width - buttonWidth) {
                 getHeader().setBounds(getHeader().getLeft(), getHeader().getTop(), width - buttonWidth, barHeight);
             }
-            if (iconTabsShown != VPlayerPanel.isCompactLayout()) { //the tabs switch between text and icons
-                iconTabsShown = VPlayerPanel.isCompactLayout();
+            if (iconTabsShown != useHeaderIcons()) { //the tabs switch between text and icons
+                iconTabsShown = useHeaderIcons();
                 getHeader().revalidate();
             }
             unifiedPhase.setVisible(unified);
@@ -460,8 +472,29 @@ public class MatchScreen extends FScreen {
             startY = VPrompt.HEIGHT;
             scrollerWidth -= menuBarWidth;
         }
-        scroller.setBounds(0, startY, scrollerWidth, height - VPrompt.HEIGHT - startY);
-        bottomPlayerPrompt.setBounds(0, height - VPrompt.HEIGHT, width, VPrompt.HEIGHT);
+        float bar = topPlayerPrompt == null && !Forge.isLandscapeMode() && !Forge.isMobileAdventureMode
+                ? VPrompt.HEIGHT * 1.8f : VPrompt.HEIGHT;
+        float playHeight = Math.max(1, height - bar - startY);
+        boolean beside = Forge.isLandscapeMode() && !Forge.isMobileAdventureMode && topPlayerPrompt == null
+                && playerPanelsList.size() == 2 && playerPanelsList.contains(bottomPlayerPanel)
+                && bottomPlayerPanel.getSelectedTab() instanceof VPlayerPanel.InfoTabZone zone
+                && zone.zoneType == ZoneType.Hand;
+        boolean floating = beside && VPlayerPanel.isCompactLayout() && !bottomPlayerPanel.isCompactRight()
+                && bottomPlayerPanel.getOpenCommandDisplay() == null && tutorialOverlay == null
+                && height - startY >= 8.4f * bar && scrollerWidth >= 16f * bar;
+        if (floating) { playHeight += bar; }
+        bottomPlayerPanel.getField().alignOpponent(floating ? topPlayerPanel.getField() : null);
+        bottomPlayerPanel.setCornerHand(beside);
+        bottomPlayerPanel.setActionReserve(floating ? scrollerWidth * 0.37f : 0f);
+        bottomPlayerPrompt.setFloating(floating);
+        scroller.setBounds(0, startY, scrollerWidth, playHeight);
+        if (floating) {
+            float right = scrollerWidth - bottomPlayerPanel.getCommonTabWidth() - bar * 0.12f;
+            float w = scrollerWidth * 0.35f;
+            bottomPlayerPrompt.setBounds(right - w, startY + playHeight * 0.62f - bar, w, 2 * bar);
+        } else {
+            bottomPlayerPrompt.setBounds(0, height - bar, width, bar);
+        }
         coachTop = startY;
         if (tutorialOverlay != null) { tutorialOverlay.setBounds(0, 0, width, height); }
         layoutCoach();
@@ -626,7 +659,7 @@ public class MatchScreen extends FScreen {
     public void layoutCoach() {
         if (coach == null) { return; }
         final float width = getWidth();
-        final float bottomLimit = getHeight() - VPrompt.HEIGHT;
+        final float bottomLimit = bottomPlayerPrompt.getTop();
         final boolean portrait = getHeight() > width;
         final float gap = Utils.scale(4);
         coach.setCompact(portrait);
@@ -709,10 +742,13 @@ public class MatchScreen extends FScreen {
     @Override
     public Rectangle getDropDownBoundary() {
         if (topPlayerPrompt == null) {
-            return new Rectangle(0, 0, getWidth(), getHeight() - VPrompt.HEIGHT); //prevent covering prompt
+            return new Rectangle(0, 0, getWidth(), bottomPlayerPrompt.getTop()); //prevent covering prompt
         }
         return new Rectangle(0, VPrompt.HEIGHT, scroller.getWidth(), getHeight() - 2 * VPrompt.HEIGHT);
     }
+
+    private int announcedTurn = -1;
+    private float announcementTime;
 
     @Override
     protected void drawOverlay(Graphics g) {
@@ -723,6 +759,23 @@ public class MatchScreen extends FScreen {
 
         if (topPlayerPrompt == null) { //the reveal tab is as wide as the player panels' control column
             ((FMenuBar) getHeader()).setRevealWidth(VPlayerPanel.isCompactLayout() ? liveBottom().getColumnWidth() : 0f);
+        }
+        if (game.getPlayerTurn() != null && game.getTurn() > 0 && bottomPlayerPrompt.isFloating()) {
+            if (announcedTurn != game.getTurn()) {
+                announcedTurn = game.getTurn();
+                announcementTime = 1.2f;
+            }
+            if (announcementTime > 0) {
+                announcementTime -= Gdx.graphics.getDeltaTime();
+                float alpha = Math.max(0, Math.min(1, announcementTime * 3));
+                float h = VPrompt.HEIGHT, w = h * 5, x = (getWidth() - w) / 2;
+                float y = scroller.getTop() + (scroller.getHeight() - h) / 2;
+                boolean mine = game.getPlayerTurn().equals(MatchController.instance.getCurrentPlayer());
+                g.fillRoundRect(new com.badlogic.gdx.graphics.Color(0.04f,0.12f,0.16f,0.93f * alpha), x,y,w,h,h/2);
+                g.drawText(mine ? "Your turn" : "Opponent’s turn", forge.assets.FSkinFont.card(18),
+                        new com.badlogic.gdx.graphics.Color(1,0.88f,0.55f,alpha), x,y,w,h,false,com.badlogic.gdx.utils.Align.center,true);
+                Gdx.graphics.requestRendering();
+            }
         }
         syncStackWithMenus();
 
@@ -751,6 +804,7 @@ public class MatchScreen extends FScreen {
 
         drawArcs(g);
         CardFlightOverlay.draw(g, bottomPlayerPanel.getPlayer(), getHeight());
+        strikes.draw(g);
         drawCardPreview(g);
     }
 
@@ -777,6 +831,9 @@ public class MatchScreen extends FScreen {
                 && (!GuiBase.isMobile() || Forge.hasGamepad())
                 && FModel.getPreferences().getPrefBoolean(FPref.UI_ENABLE_MAGNIFIER);
     }
+
+    private CardView lastSidePreview;
+    private float sidePreviewProgress;
 
     private void drawCardPreview(Graphics g) {
         if (!Forge.isLandscapeMode() || CardZoom.isOpen()) { return; }
@@ -808,11 +865,22 @@ public class MatchScreen extends FScreen {
             }
 
             //mouse or gamepad hover over any card or stack item
-            if (card == null && potentialListener != null && isHoverPreviewEnabled()) {
+            boolean inspectCreature = false;
+            if (card == null && potentialListener != null && Forge.magnify && Forge.magnifyToggle) {
+                boolean magnifier = isHoverPreviewEnabled();
                 for (FDisplayObject object : potentialListener) {
                     if (object == null || !object.isHovered()) { continue; }
                     if (object instanceof FCardPanel cardPanel) {
-                        card = cardPanel.getCard();
+                        CardView candidate = cardPanel.getCard();
+                        inspectCreature = !GuiBase.isMobile() && !Forge.hasGamepad()
+                                && candidate != null && ZoneType.Battlefield.equals(candidate.getZone())
+                                && MatchController.instance.mayView(candidate) && !candidate.isFaceDown()
+                                && candidate.getCurrentState().isCreature();
+                        boolean inspectHand = cardPanel instanceof CardAreaPanel handPanel
+                                && handPanel.getDisplayArea() instanceof VZoneDisplay hand && hand.getZoneType() == ZoneType.Hand
+                                && candidate != null && MatchController.instance.mayView(candidate);
+                        if (!magnifier && !inspectCreature && !inspectHand) { continue; }
+                        card = candidate;
                         anchor = cardPanel;
                         anchorWidth = cardPanel.screenPos.width;
                         //a ghost is in exile but sits on the battlefield attached to its host
@@ -822,7 +890,7 @@ public class MatchScreen extends FScreen {
                         if (onField && !cardPanel.isTapped()) {
                             anchorWidth /= 1.4f; //panel is wider than an untapped card
                         }
-                    } else if (object instanceof VStack.StackInstanceDisplay stackDisplay && getStack().isVisible()) {
+                    } else if (magnifier && object instanceof VStack.StackInstanceDisplay stackDisplay && getStack().isVisible()) {
                         card = stackDisplay.stackInstance.getSourceCard();
                         anchor = object;
                         anchorWidth = object.screenPos.width;
@@ -830,9 +898,9 @@ public class MatchScreen extends FScreen {
                     if (card != null) { break; }
                 }
             }
-            if (card == null || anchor == null) { return; }
+            if (card == null || anchor == null) { lastSidePreview = null; return; }
 
-            float h = getHeight() * PREVIEW_HEIGHT_RATIO;
+            float h = getHeight() * (inspectCreature ? 0.71f : PREVIEW_HEIGHT_RATIO);
             float w = h / FCardPanel.ASPECT_RATIO;
 
             float left = scroller.getLeft();
@@ -849,6 +917,19 @@ public class MatchScreen extends FScreen {
                         anchor.screenPos.y + anchor.screenPos.height / 2);
             }
 
+            if (sideDisplay instanceof VZoneDisplay hand && hand.getZoneType() == ZoneType.Hand) {
+                if (lastSidePreview != card) {
+                    lastSidePreview = card;
+                    sidePreviewProgress = 0;
+                }
+                sidePreviewProgress = Math.min(1f, sidePreviewProgress + Gdx.graphics.getDeltaTime() / 0.14f);
+                float remaining = 1f - sidePreviewProgress;
+                h *= 1f - 0.24f * remaining * remaining;
+                w = h / FCardPanel.ASPECT_RATIO;
+                if (remaining > 0) { Gdx.graphics.requestRendering(); }
+            } else {
+                lastSidePreview = null;
+            }
             Rectangle a = anchor.screenPos;
             float x, y;
             if (sideDisplay != null && VPlayerPanel.isCompactLayout()) {
@@ -879,7 +960,7 @@ public class MatchScreen extends FScreen {
                 x = Math.max(left, Math.min(x, right - w));
                 y = a.y + a.height / 2 - h / 2;
             }
-            y = Math.max(scroller.screenPos.y, Math.min(y, bottomPlayerPrompt.screenPos.y - h));
+            y = Math.max(scroller.screenPos.y, Math.min(y, scroller.screenPos.y + scroller.getHeight() - h));
             //open dropdowns draw over the preview, so it moves to their left instead of ending up under them
             if (getStack().isVisible()) { x = moveLeftOfObstacle(getStack().screenPos, x, y, w, h, a, left); }
             if (unifiedPhase.getMenu().isOpen()) { x = moveLeftOfObstacle(unifiedPhase.getMenu().screenPos, x, y, w, h, a, left); }
@@ -1429,6 +1510,8 @@ public class MatchScreen extends FScreen {
     }
 
     private class FieldScroller extends FScrollPane {
+        private final com.badlogic.gdx.graphics.Color tableEdge = new com.badlogic.gdx.graphics.Color(0.025f, 0.047f, 0.08f, 0.93f);
+        private final com.badlogic.gdx.graphics.Color tableCenter = new com.badlogic.gdx.graphics.Color(0.045f, 0.14f, 0.16f, 0.57f);
         private float extraHeight = 0;
         private String plane = "";
         private String imageName = "";
@@ -1438,9 +1521,16 @@ public class MatchScreen extends FScreen {
             super.drawBackground(g);
             if (!Forge.isMobileAdventureMode && !hasActivePlane() && MatchController.instance.getDayTime() == null) {
                 float mid = liveTop().getBottom();
-                g.fillRect(new com.badlogic.gdx.graphics.Color(0.09f, 0.13f, 0.19f, 1f), 0, 0, getWidth(), mid);
-                g.fillRect(new com.badlogic.gdx.graphics.Color(0.06f, 0.16f, 0.19f, 1f), 0, mid, getWidth(), Math.max(0, getHeight() - mid));
-                g.fillRect(new com.badlogic.gdx.graphics.Color(0.26f, 0.39f, 0.44f, 1f), 0, mid, getWidth(), Utils.scale(1));
+                float width = getWidth(), height = getHeight();
+                g.fillRect(tableEdge, 0, 0, width, height);
+                if (FModel.getPreferences().getPrefBoolean(FPref.UI_MATCH_IMAGE_VISIBLE)
+                        && currentBG.getWidth() > 0 && currentBG.getHeight() > 0) {
+                    float scale = Math.max(width / currentBG.getWidth(), height / currentBG.getHeight());
+                    float imageW = currentBG.getWidth() * scale, imageH = currentBG.getHeight() * scale;
+                    g.drawImage(currentBG, (width - imageW) / 2, (height - imageH) / 2, imageW, imageH);
+                }
+                g.fillGradientRect(tableEdge, tableCenter, true, 0, 0, width, mid);
+                g.fillGradientRect(tableCenter, tableEdge, true, 0, mid, width, Math.max(0, height - mid));
                 return;
             }
             if (!FModel.getPreferences().getPrefBoolean(FPref.UI_MATCH_IMAGE_VISIBLE)) {
@@ -1618,10 +1708,16 @@ public class MatchScreen extends FScreen {
             }
 
             if (Forge.isLandscapeMode() && playerCount == 2) {
-                float panelHeight = totalHeight / 2;
-                //list is ordered top to bottom, and the original top/bottom panel may have been removed
-                playerPanelsList.get(0).setBounds(0, 0, visibleWidth, panelHeight);
-                playerPanelsList.get(1).setBounds(0, panelHeight, visibleWidth, panelHeight);
+                // Reserve room for the hand without taking all of it from its owner's field.
+                VPlayerPanel top = playerPanelsList.get(0);
+                VPlayerPanel bottom = playerPanelsList.get(1);
+                boolean topHand = top.getSelectedTab() instanceof VPlayerPanel.InfoTabZone t && t.zoneType == ZoneType.Hand;
+                boolean bottomHand = bottom.getSelectedTab() instanceof VPlayerPanel.InfoTabZone b && b.zoneType == ZoneType.Hand;
+                // Give some of the reclaimed space to the opponent so both combat rows grow.
+                float bottomShare = bottom.compactCombatHand() ? 0.56f : 0.62f;
+                float split = Math.round(totalHeight * (bottom.hasCornerHand() || topHand == bottomHand ? 0.5f : topHand ? 0.62f : 1f - bottomShare));
+                top.setBounds(0, 0, visibleWidth, split);
+                bottom.setBounds(0, split, visibleWidth, totalHeight - split);
             } else {
                 // Determine player panel heights based on visibility of zone displays
                 float cardRowsHeight = totalHeight - playerCount * avatarHeight;

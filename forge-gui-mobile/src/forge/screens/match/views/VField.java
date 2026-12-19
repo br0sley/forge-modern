@@ -21,6 +21,26 @@ public class VField extends FContainer {
     private final FieldRow row1, row2;
     private boolean flipped;
     private float commandZoneWidth;
+    private VField opposingField;
+    private float frontWidth = Float.MAX_VALUE, backWidth = Float.MAX_VALUE;
+
+    // Share the center of each lane without reducing the opponent's scroll viewport.
+    public void alignOpponent(VField opponent) {
+        if (opposingField != null && opposingField != opponent) {
+            opposingField.setLaneWidths(Float.MAX_VALUE, Float.MAX_VALUE);
+        }
+        opposingField = opponent;
+        if (opponent != null) { opponent.setLaneWidths(row1.getWidth(), row2.getWidth()); }
+    }
+
+    private void setLaneWidths(float front, float back) {
+        if (frontWidth == front && backWidth == back) { return; }
+        frontWidth = front;
+        backWidth = back;
+        row1.revalidate();
+        row2.revalidate();
+    }
+
     private float innerCover; //compact zone tabs: width at the end of the inner row that the command zone box covers
     private float fieldModifier;
     private float endPadding;
@@ -126,6 +146,7 @@ public class VField extends FContainer {
                 lands.addAll(otherPermanents);
                 row2.refreshCardPanels(lands);
             }
+            revalidate();
         }
     };
 
@@ -280,17 +301,23 @@ public class VField extends FContainer {
 
     @Override
     protected void doLayout(float width, float height) {
-        float cardSize = height / 2;
-        float y1, y2;
-        if (flipped) {
-            y1 = cardSize;
-            y2 = 0;
-        } else {
-            y1 = 0;
-            y2 = cardSize;
+        // Grow a sparse single row, retaining square tap clearance and room for attachments.
+        int first = row1.getCount(), second = row2.getCount();
+        float size = height / 2;
+        if ((first == 0) != (second == 0)) {
+            float available = width - fieldModifier - (first == 0 ? commandZoneWidth : innerCover);
+            size = Math.max(size, Math.min(height * 0.78f, available / (Math.max(first, second) * 1.1f)));
         }
-        row1.setBounds(0, y1, (width - innerCover) - fieldModifier, cardSize);
-        row2.setBounds(0, y2, (width - commandZoneWidth) - fieldModifier, cardSize);
+        // Give the front row more room in two-row play, except when the land row is crowded.
+        boolean both = first > 0 && second > 0;
+        float front = both && second * size < width - commandZoneWidth - fieldModifier
+                ? height * 0.58f : size;
+        float back = both ? height - front : size;
+        float y1 = !both ? (height - front) / 2 : flipped ? back : 0;
+        float y2 = !both ? (height - back) / 2 : flipped ? 0 : front;
+        row1.setBounds(0, y1, width - innerCover - fieldModifier, first == 0 ? 0 : front);
+        row2.setBounds(0, y2, width - commandZoneWidth - fieldModifier, second == 0 ? 0 : back);
+        if (opposingField != null) { opposingField.setLaneWidths(row1.getWidth(), row2.getWidth()); }
     }
 
     public class FieldRow extends VCardDisplayArea {
@@ -344,6 +371,11 @@ public class VField extends FContainer {
         protected boolean animateEntry() { return true; }
 
         @Override
+        protected float getAlignmentWidth(float usable) {
+            return Math.min(usable, this == row1 ? frontWidth : backWidth);
+        }
+
+        @Override
         protected float getContentAlignment() {
             return contentAlignment;
         }
@@ -354,8 +386,16 @@ public class VField extends FContainer {
         }
 
         @Override
+        protected float getCardStackOffset() {
+            return this == row1 ? 0.32f : 0.23f;
+        }
+
+        @Override
         protected float getGroupSpacing(float cardHeight) {
-            return Math.max(0f, cardHeight * 0.045f);
+            // Spread small groups across the playmat without adding scroll to crowded rows.
+            int groups = getCount();
+            float spare = Math.max(0f, getWidth() - getEndPadding() - groups * cardHeight);
+            return groups < 2 ? 0f : Math.min(cardHeight * (this == row1 ? 0.28f : 0.055f), spare / (groups - 1));
         }
 
         @Override

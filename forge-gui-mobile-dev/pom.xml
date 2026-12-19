@@ -180,6 +180,9 @@
         <resources>
             <resource>
                 <directory>${project.basedir}</directory>
+                <excludes>
+                    <exclude>target/**</exclude>
+                </excludes>
                 <includes>
                     <include>**/title_bg_lq.png</include>
                     <include>**/title_bg_lq_portrait.png</include>

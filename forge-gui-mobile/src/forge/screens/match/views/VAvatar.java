@@ -29,6 +29,33 @@ public class VAvatar extends FDisplayObject {
     public static final float WIDTH = Utils.AVG_FINGER_WIDTH;
     public static final float HEIGHT = Utils.AVG_FINGER_HEIGHT;
 
+    private boolean framed;
+    static final Color GOLD = new Color(0.96f, 0.76f, 0.40f, 1f);
+    static final Color INK = new Color(0.035f, 0.065f, 0.10f, 1f);
+    private static final Color ACTIVE = new Color(0.26f, 0.94f, 0.85f, 1f);
+    private static final Color HALO = new Color(0.10f, 0.88f, 0.80f, 0.22f);
+
+    void setFramed(boolean value) { framed = value; }
+
+    private boolean roundPortrait() {
+        return framed && !player.getHasLost() && image instanceof forge.assets.FTextureRegionImage;
+    }
+
+    private void paintPortrait(Graphics g, float x, float y, float w, float h) {
+        if (!roundPortrait()) {
+            g.drawAvatarImage(image, x, y, w, h, player.getHasLost(), 0);
+            return;
+        }
+        float radius = w / 2;
+        float cx = x + radius, cy = y + radius;
+        GameView game = MatchController.instance.getGameView();
+        boolean active = game != null && game.getPlayerTurn() != null && player.sharesTeamWith(game.getPlayerTurn());
+        if (active) { g.fillCircle(HALO, cx, cy, radius * 1.08f); }
+        g.fillCircle(active ? ACTIVE : GOLD, cx, cy, radius);
+        g.fillCircle(INK, cx, cy, radius * 0.94f);
+        g.drawPortrait(((forge.assets.FTextureRegionImage) image).getTextureRegion(), x + w * 0.055f, y + w * 0.055f, w * 0.89f);
+    }
+
     private final PlayerView player;
     private final FImage image;
     private final AvatarAnimation avatarAnimation;
@@ -90,7 +117,7 @@ public class VAvatar extends FDisplayObject {
             float oldAlpha = g.getfloatAlphaComposite();
             float fade = 1-(percentage*1);
             if (amount > 0) {
-                g.drawAvatarImage(image, x, y, w, h, player.getHasLost(), 0);
+                paintPortrait(g, x, y, w, h);
                 drawPlayerIndicator(g, w, h, percentage);
                 g.setAlphaComposite(fade);
                 g.drawRect(w / 12f, Color.WHITE, 0, 0, w, h);
@@ -99,10 +126,10 @@ public class VAvatar extends FDisplayObject {
             } else if (amount < 0) {
                 if (splatter == null) {
                     g.setColorRGBA(1, percentage, percentage, oldAlpha);
-                    g.drawAvatarImage(image, x, y, w, h, player.getHasLost(), 0);
+                    paintPortrait(g, x, y, w, h);
                     g.resetColorRGBA(oldAlpha);
                 } else {
-                    g.drawAvatarImage(image, x, y, w, h, player.getHasLost(), 0);
+                    paintPortrait(g, x, y, w, h);
                     g.setAlphaComposite(fade);
                     g.drawImage(splatter, x-mod/2, y-mod/2, w+mod, h+mod);
                     g.setAlphaComposite(oldAlpha);
@@ -164,11 +191,11 @@ public class VAvatar extends FDisplayObject {
                 avatarAnimation.start();
                 avatarAnimation.drawAvatar(g, image, 0, 0, w, h);
             } else {
-                g.drawAvatarImage(image, 0, 0, w, h, player.getHasLost(), 0);
+                paintPortrait(g, 0, 0, w, h);
                 drawPlayerIndicator(g, w, h, 1);
             }
         } else {
-            g.drawAvatarImage(image, 0, 0, w, h, player.getHasLost(), 0);
+            paintPortrait(g, 0, 0, w, h);
         }
 
         drawAITimeoutBar(g, w, h);
@@ -195,7 +222,7 @@ public class VAvatar extends FDisplayObject {
             }
         }
         //turn indicator
-        if (player.sharesTeamWith(MatchController.instance.getGameView().getPlayerTurn())) {
+        if (!roundPortrait() && player.sharesTeamWith(MatchController.instance.getGameView().getPlayerTurn())) {
             float alpha = displayPriority ? 1f : 0.8f;
             if (alphaModifier < 1)
                 alpha = alphaModifier;

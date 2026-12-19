@@ -36,7 +36,7 @@ import forge.assets.FTextureRegionImage;
 
 public class VPrompt extends FContainer {
     public static final float HEIGHT = Utils.AVG_FINGER_HEIGHT;
-    public static final float BTN_WIDTH = HEIGHT * 1.5f;
+    public static final float BTN_WIDTH = HEIGHT * 1.95f;
     public static final float PADDING = Utils.scale(2);
     private static final Color COMPACT_SCRIM = new Color(30 / 255f, 35 / 255f, 40 / 255f, 0.62f);
     private static final Color MENU_BTN_ON = new Color(1f, 1f, 1f, 0.28f);
@@ -45,7 +45,7 @@ public class VPrompt extends FContainer {
     private String frostedSource, frostedText; //the frosted message block is fitted once per message and size, not every frame
     private float frostedW, frostedH;
     private FSkinFont frostedFont;
-    public static final FSkinFont FONT = FSkinFont.get(14);
+    public static final FSkinFont FONT = FSkinFont.card(14);
     public static FSkinColor getBackColor() {
         if (Forge.isMobileAdventureMode)
             return FSkinColor.get(Colors.ADV_CLR_THEME2);
@@ -180,13 +180,65 @@ public class VPrompt extends FContainer {
     public String getMessage() {
         return message;
     }
+    private boolean floating;
+    public boolean isFloating() { return floating; }
+    public void setFloating(boolean value) {
+        if (floating != value) {
+            floating = value;
+            revalidate();
+        }
+    }
+    private boolean beforeCombat() {
+        var game = MatchController.instance.getGameView();
+        return game != null && game.getPhase() != null && "MAIN1".equals(game.getPhase().name())
+                && game.getPlayerTurn() != null && game.getPlayerTurn().equals(MatchController.instance.getCurrentPlayer());
+    }
+    private String priorityHint;
+    private CombatGuide.Choice combatChoice;
+
+    // Keep the complete engine message for inspection. Only condense ordinary English priority
+    // prompts when the turn and phase are already visible in the header.
+    private String priorityHint(String text) {
+        if (!overMatch || Forge.isMobileAdventureMode || (Forge.isLandscapeMode() && !VPlayerPanel.isUnifiedPhase())
+                || text == null || !text.startsWith("Priority: ") || !text.endsWith("\nStack: Empty")) { return null; }
+        String[] lines = text.split("\n");
+        if (lines.length != 4 || !lines[1].startsWith("Turn: ") || !lines[1].endsWith(")")
+                || !lines[2].startsWith("Phase: ")) { return null; }
+        String actor = lines[0].substring(10);
+        var player = MatchController.instance.getCurrentPlayer();
+        var game = MatchController.instance.getGameView();
+        if (player == null || game == null || game.getPhase() == null || !actor.equals(player.getName())
+                || !lines[2].substring(7).equals(game.getPhase().nameForUi)) { return null; }
+        boolean ownTurn = player.equals(game.getPlayerTurn());
+        var combat = game.getCombat();
+        String hint = CombatGuide.priority(game.getPhase().name(), ownTurn, combat == null ? -1 : combat.getNumAttackers());
+        if (!Forge.isLandscapeMode() && !VPlayerPanel.isUnifiedPhase() && game.getPlayerTurn() != null) {
+            String who = ownTurn ? "Your turn" : game.getPlayerTurn().getName() + "’s turn";
+            return who + " · " + VUnifiedPhase.getPhaseName(game.getPhase()) + "\n" + hint;
+        }
+        return hint;
+    }
+
     public void setMessage(String message0) {
-        message = message0;
-        card = null;
+        setMessage(message0, null);
     }
     public void setMessage(String message0, CardView card0) {
         message = message0;
         card = card0;
+        priorityHint = card0 == null ? priorityHint(message0) : null;
+        combatChoice = card0 == null && overMatch && !Forge.isMobileAdventureMode
+                ? CombatGuide.choice(message0) : null;
+    }
+
+    private boolean showPriorityHint() {
+        return priorityHint != null && btnOk.isEnabled() && "OK".equals(btnOk.getText())
+                && (!Forge.isLandscapeMode() || VPlayerPanel.isUnifiedPhase());
+    }
+
+    private boolean showCombatChoice() {
+        return combatChoice != null && btnOk.isEnabled() && "OK".equals(btnOk.getText())
+                && (!combatChoice.attacking() || "Alpha Strike".equals(btnCancel.getText())
+                        || "Call Back".equals(btnCancel.getText()));
     }
 
     /** Flashes animation on input panel if play is currently waiting on input. */
@@ -318,7 +370,7 @@ public class VPrompt extends FContainer {
     private static final Color ACTION_DISABLED = new Color(0.16f, 0.20f, 0.26f, 1f);
     private static final Color ACTION_PRIMARY = new Color(0.10f, 0.43f, 0.48f, 1f);
     private static final Color ACTION_SECONDARY = new Color(0.23f, 0.29f, 0.37f, 1f);
-    private static final Color ACTION_EDGE = new Color(0.42f, 0.78f, 0.80f, 0.9f);
+    private static final Color ACTION_EDGE = new Color(0.96f, 0.76f, 0.40f, 1f);
 
     private void drawModernAction(Graphics g, FButton button, boolean primary) {
         float w = button.getWidth(), h = button.getHeight(), inset = Utils.scale(4);
@@ -327,14 +379,21 @@ public class VPrompt extends FContainer {
         Color fill = !button.isEnabled() ? ACTION_DISABLED : emphasized ? ACTION_PRIMARY : ACTION_SECONDARY;
         if (button.isHovered() && button.isEnabled()) fill = fill.cpy().lerp(Color.WHITE, 0.15f);
         if (w <= 4 * inset || h <= 2 * inset) { return; }
-        g.fillRoundRect(fill, inset, inset, w - 2 * inset, h - 2 * inset, Utils.scale(6));
-        if (emphasized) {
-            g.drawRoundRect(Utils.scale(1), ACTION_EDGE, inset, inset, w - 2 * inset, h - 2 * inset, Utils.scale(6));
+        float bevel = inset * 0.55f;
+        float radius = h * 0.24f;
+        g.fillRoundRect(Color.BLACK, inset, inset + bevel, w - 2 * inset, h - 2 * inset, radius);
+        g.fillRoundRect(emphasized ? ACTION_EDGE : ACTION_SECONDARY, inset, inset,
+                w - 2 * inset, h - 2 * inset, radius);
+        float inner = inset + bevel;
+        g.fillRoundRect(fill, inner, inner, w - 2 * inner, h - 2 * inner, radius - bevel);
+        String label = primary && showPriorityHint() ? "Pass" : button.getText();
+        if (floating && primary && showPriorityHint() && beforeCombat()) { label = "To combat"; }
+        if (showCombatChoice()) {
+            label = combatChoice.label(primary, btnCancel.getText(), label);
         }
-        String label = button.getText();
         if (!StringUtils.isEmpty(label)) {
-            g.drawText(label, button.getFont(), button.isEnabled() ? Color.WHITE : Color.LIGHT_GRAY,
-                    inset * 2, inset, w - 4 * inset, h - 2 * inset, true, Align.center, true);
+            g.drawText(label, FSkinFont.card(16), button.isEnabled() ? Color.WHITE : Color.LIGHT_GRAY,
+                    inset * 2, inset, w - 4 * inset, h - 2 * inset, false, Align.center, true);
         }
     }
 
@@ -386,6 +445,35 @@ public class VPrompt extends FContainer {
         btnUndo.setVisible(showUndo);
         float undoSpace = showUndo ? UNDO_SIZE + 2 * UNDO_GAP : 0;
 
+        if (floating) {
+            btnMenu.setVisible(menuShown);
+            float extra = menuShown ? UNDO_SIZE + 2 * UNDO_GAP : 0;
+            float w = Math.max(1, (width - undoSpace - extra) / 2);
+            float y = height - HEIGHT;
+            lblMessage.setBounds(0, 0, width, y);
+            btnMenu.setBounds(UNDO_GAP, y + (HEIGHT - UNDO_SIZE)/2, UNDO_SIZE, UNDO_SIZE);
+            btnUndo.setBounds(extra + UNDO_GAP, y + (HEIGHT - UNDO_SIZE)/2, UNDO_SIZE, UNDO_SIZE);
+            btnOk.setBounds(width - (Forge.reversedPrompt ? 2 : 1) * w, y, w, HEIGHT);
+            btnCancel.setBounds(width - (Forge.reversedPrompt ? 1 : 2) * w, y, w, HEIGHT);
+            return;
+        }
+        // In portrait, reserve a full line pair for guidance above the touch controls.
+        if (overMatch && !Forge.isLandscapeMode() && height > HEIGHT * 1.5f) {
+            float top = height - HEIGHT;
+            btnMenu.setVisible(menuShown);
+            float extras = undoSpace + (menuShown ? UNDO_SIZE + 2 * UNDO_GAP : 0);
+            float actionW = Math.max(1f, (width - extras) / 2);
+            lblMessage.setBounds(0, 0, width, top);
+            btnOk.setBounds(Forge.reversedPrompt ? width - actionW : 0, top, actionW, HEIGHT);
+            btnCancel.setBounds(Forge.reversedPrompt ? 0 : width - actionW, top, actionW, HEIGHT);
+            float centerY = top + (HEIGHT - UNDO_SIZE) / 2;
+            btnMenu.setBounds(actionW + UNDO_GAP, centerY, UNDO_SIZE, UNDO_SIZE);
+            btnUndo.setBounds(width - actionW - UNDO_GAP - UNDO_SIZE, centerY, UNDO_SIZE, UNDO_SIZE);
+            return;
+        }
+        btnOk.setBounds(0, 0, BTN_WIDTH, HEIGHT);
+        btnCancel.setBounds(0, 0, BTN_WIDTH, HEIGHT);
+        lblMessage.setBounds(0, 0, width, HEIGHT);
         float labelLeft = BTN_WIDTH;
         float undoX;
         if (Forge.reversedPrompt) { //End Turn on the left
@@ -416,6 +504,17 @@ public class VPrompt extends FContainer {
 
     @Override
     protected void drawBackground(Graphics g) {
+        if (floating) {
+            if (!StringUtils.isEmpty(message)) {
+                float h = lblMessage.getHeight(), w = getWidth(), r = h * 0.24f;
+                Color bubble = new Color(0.055f, 0.13f, 0.18f, 0.98f);
+                g.fillRoundRect(ACTION_PRIMARY, 0, 0, w, h, r);
+                g.fillRoundRect(bubble, PADDING, PADDING, w-2*PADDING, h-2*PADDING, r);
+                float tip = w * (Forge.reversedPrompt ? 0.25f : 0.75f);
+                g.fillTriangle(bubble, tip-r,h-PADDING*2, tip+r,h-PADDING*2, tip,h+r*0.55f);
+            }
+            return;
+        }
         if (overMatch && !Forge.isMobileAdventureMode) {
             g.fillRect(new Color(0.07f, 0.10f, 0.15f, 0.98f), 0, 0, getWidth(), getHeight());
             g.fillRect(new Color(0.25f, 0.38f, 0.45f, 1f), 0, 0, getWidth(), Utils.scale(1));
@@ -435,10 +534,11 @@ public class VPrompt extends FContainer {
         @Override
         public boolean tap(float x, float y, int count) {
             //if not enough room for prompt at given size, show magnify view
+            if (StringUtils.isEmpty(message)) { return false; }
             float maxWidth = getWidth() - 2 * PADDING;
             float maxHeight = getHeight() - 2 * PADDING;
             TextBounds textBounds = renderer.getWrappedBounds(message, FONT, maxWidth);
-            if (textBounds.height > maxHeight) {
+            if (floating || showPriorityHint() || showCombatChoice() || textBounds.height > maxHeight) {
                 FMagnifyView.show(this, message, getForeColor(), getBackColor(), FONT, false);
             }
             return true;
@@ -468,6 +568,12 @@ public class VPrompt extends FContainer {
                 float w = getWidth() - 2 * PADDING;
                 float h = getHeight() - 2 * PADDING;
                 if (w <= 0 || h <= 0) { return; }
+                if (showPriorityHint() || showCombatChoice()) {
+                    String hint = showCombatChoice() ? combatChoice.hint() : priorityHint;
+                    if (floating && showPriorityHint() && beforeCombat()) { hint = "Play cards or move to combat."; }
+                    g.drawText(hint, floating ? FSkinFont.card(12) : FONT, getForeColor(), x, y, w, h, true, Align.center, true);
+                    return;
+                }
                 if (isFrostedMatch() || (overMatch && !Forge.isMobileAdventureMode)) { //one tidy block: the biggest font that fits two lines, centred
                     if (!message.equals(frostedSource) || w != frostedW || h != frostedH) {
                         frostedSource = message;
@@ -476,7 +582,7 @@ public class VPrompt extends FContainer {
                         frostedText = FROSTED_BREAKS.matcher(message.trim()).replaceAll("  \u00b7  ");
                         FSkinFont font = FONT;
                         for (int size = 14; size >= 11; size--) {
-                            font = FSkinFont.get(size);
+                            font = FSkinFont.card(size);
                             if (renderer.getWrappedBounds(frostedText, font, w).height <= Math.min(h, font.getLineHeight() * 2.1f)) { break; }
                         }
                         frostedFont = font;

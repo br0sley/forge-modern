@@ -21,6 +21,12 @@ public class VZoneDisplay extends VCardDisplayArea {
         zoneType = zoneType0;
     }
 
+    @Override
+    protected void drawBackground(Graphics g) {
+        // The hand has dedicated space and does not need the popup zone backing.
+        if (zoneType != ZoneType.Hand) { super.drawBackground(g); }
+    }
+
     public ZoneType getZoneType() {
         return zoneType;
     }
@@ -125,7 +131,7 @@ public class VZoneDisplay extends VCardDisplayArea {
     }
 
     protected boolean layoutVerticallyForLandscapeMode() {
-        return !VPlayerPanel.isAltZoneLayout();
+        return (zoneType != ZoneType.Hand && !VPlayerPanel.isAltZoneLayout());
     }
 
     @Override
@@ -146,8 +152,8 @@ public class VZoneDisplay extends VCardDisplayArea {
         }
 
         float x = 0;
-        float y = 0;
-        float cardHeight = visibleHeight;
+        float y = zoneType == ZoneType.Hand ? visibleHeight * 0.15f : 0f;
+        float cardHeight = visibleHeight - y;
         float cardWidth = getCardWidth(cardHeight);
         float dx = cardWidth;
 
@@ -156,11 +162,10 @@ public class VZoneDisplay extends VCardDisplayArea {
         if (centered) {
             x = (visibleWidth - totalWidth) / 2;
         }
-        if (totalWidth > visibleWidth && totalWidth <= visibleWidth * 2) {
-            //allow overlapping cards up to one half of the card,
-            //otherwise don't overlap and allow scrolling horizontally
-            dx *= (visibleWidth - cardWidth) / (totalWidth - cardWidth);
-            dx += FCardPanel.PADDING / cardPanels.get().size(); //make final card go right up to right edge of screen
+        // Keep a touchable strip on each card. Larger hands switch to scrolling.
+        float step = (visibleWidth - cardWidth) / Math.max(1, cardPanels.get().size() - 1);
+        if (totalWidth > visibleWidth && step >= cardWidth * (zoneType == ZoneType.Hand ? 0.34f : 0.5f)) {
+            dx = step;
             if (revealedPanel == null) {
                 revealedPanel = cardPanels.get().get(cardPanels.get().size() - 1);
             }
