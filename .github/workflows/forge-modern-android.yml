@@ -20,6 +20,8 @@ jobs:
           echo "$PWD/apache-maven-3.8.1/bin" >> "$GITHUB_PATH"
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Install Android SDK packages
         run: sdkmanager --install "build-tools;35.0.0" "platform-tools" "platforms;android-35"
       - name: Install Forge Android Maven plugin
