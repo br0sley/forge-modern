@@ -18,7 +18,9 @@ jobs:
         run: |
           curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.8.1/binaries/apache-maven-3.8.1-bin.tar.gz | tar xz
           echo "$PWD/apache-maven-3.8.1/bin" >> "$GITHUB_PATH"
-      - name: Install Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
         run: sdkmanager --install "build-tools;35.0.0" "platform-tools" "platforms;android-35"
       - name: Install Forge Android Maven plugin
         run: |
