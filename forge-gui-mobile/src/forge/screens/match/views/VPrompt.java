@@ -315,12 +315,22 @@ public class VPrompt extends FContainer {
         }
     }
 
+    private static final Color ACTION_DISABLED = new Color(0.16f, 0.20f, 0.26f, 1f);
+    private static final Color ACTION_PRIMARY = new Color(0.10f, 0.43f, 0.48f, 1f);
+    private static final Color ACTION_SECONDARY = new Color(0.23f, 0.29f, 0.37f, 1f);
+    private static final Color ACTION_EDGE = new Color(0.42f, 0.78f, 0.80f, 0.9f);
+
     private void drawModernAction(Graphics g, FButton button, boolean primary) {
         float w = button.getWidth(), h = button.getHeight(), inset = Utils.scale(4);
-        Color fill = !button.isEnabled() ? new Color(0.16f, 0.20f, 0.26f, 1f)
-                : primary ? new Color(0.10f, 0.43f, 0.48f, 1f) : new Color(0.23f, 0.29f, 0.37f, 1f);
+        // The engine owns the label, enabled state and command; emphasize only an available action.
+        boolean emphasized = button.isEnabled() && (primary || !btnOk.isEnabled());
+        Color fill = !button.isEnabled() ? ACTION_DISABLED : emphasized ? ACTION_PRIMARY : ACTION_SECONDARY;
         if (button.isHovered() && button.isEnabled()) fill = fill.cpy().lerp(Color.WHITE, 0.15f);
+        if (w <= 4 * inset || h <= 2 * inset) { return; }
         g.fillRoundRect(fill, inset, inset, w - 2 * inset, h - 2 * inset, Utils.scale(6));
+        if (emphasized) {
+            g.drawRoundRect(Utils.scale(1), ACTION_EDGE, inset, inset, w - 2 * inset, h - 2 * inset, Utils.scale(6));
+        }
         String label = button.getText();
         if (!StringUtils.isEmpty(label)) {
             g.drawText(label, button.getFont(), button.isEnabled() ? Color.WHITE : Color.LIGHT_GRAY,
@@ -400,7 +410,7 @@ public class VPrompt extends FContainer {
         else { menuX = BTN_WIDTH + UNDO_GAP; labelLeft += menuSpace; }
         btnMenu.setBounds(menuX, (height - UNDO_SIZE) / 2, UNDO_SIZE, UNDO_SIZE);
         lblMessage.setLeft(labelLeft);
-        lblMessage.setWidth(width - 2 * BTN_WIDTH - undoSpace - menuSpace);
+        lblMessage.setWidth(Math.max(0f, width - 2 * BTN_WIDTH - undoSpace - menuSpace));
         btnUndo.setBounds(undoX, (height - UNDO_SIZE) / 2, UNDO_SIZE, UNDO_SIZE);
     }
 
@@ -457,7 +467,8 @@ public class VPrompt extends FContainer {
                 float y = PADDING;
                 float w = getWidth() - 2 * PADDING;
                 float h = getHeight() - 2 * PADDING;
-                if (isFrostedMatch()) { //one tidy block: the biggest font that fits two lines, centred
+                if (w <= 0 || h <= 0) { return; }
+                if (isFrostedMatch() || (overMatch && !Forge.isMobileAdventureMode)) { //one tidy block: the biggest font that fits two lines, centred
                     if (!message.equals(frostedSource) || w != frostedW || h != frostedH) {
                         frostedSource = message;
                         frostedW = w;
