@@ -1357,7 +1357,8 @@ public class VPlayerPanel extends FContainer {
             updateCompactOverlayLayout(width, height, x, regionWidth);
             return;
         }
-        final float stripHeight = Math.round(height * COMPACT_STRIP_RATIO);
+        final boolean handOpen = selectedTab instanceof InfoTabZone z && z.zoneType == ZoneType.Hand;
+        final float stripHeight = Math.round(height * (handOpen ? 0.40f : COMPACT_STRIP_RATIO));
         final float stripTop = flipped ? 0 : height - stripHeight;
         final float boxReveal = selectedTab == null ? 0f : slideProgress;
         final float bandHeight = stripHeight * Math.max(boxReveal, commandProgress);
