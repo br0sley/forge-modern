@@ -63,6 +63,8 @@ public class CardRenderer {
     // Darkens only the top name region; shared colors avoid per-card allocations during rendering.
     private static final Color NAME_OVERLAY_SHADE_TOP = new Color(0f, 0f, 0f, 0.42f);
     private static final Color NAME_OVERLAY_SHADE_BOTTOM = new Color(0f, 0f, 0f, 0f);
+    private static final Color MODERN_ATTACK = new Color(0.95f, 0.34f, 0.28f, 1f);
+    private static final Color MODERN_BLOCK = new Color(0.35f, 0.72f, 0.95f, 1f);
     private static final Color MODERN_STAT_BG = new Color(0.045f, 0.075f, 0.11f, 0.96f);
     private static final Color MODERN_STAT_EDGE = new Color(0.55f, 0.70f, 0.76f, 0.9f);
     public enum CardStackPosition {
@@ -937,9 +939,19 @@ public class CardRenderer {
         }
 
         float otherSymbolsSize = w / 4f;
-        final float combatXSymbols = (x + (w / 4)) - otherSymbolsSize / 2 - 10;
+        final float combatXSymbols = ZoneType.Battlefield.equals(card.getZone())
+                ? x + w * 0.06f : (x + (w / 4)) - otherSymbolsSize / 2 - 10;
         final float ySymbols = (y + h) - (h / 12) - otherSymbolsSize / 2;
 
+        if (ZoneType.Battlefield.equals(card.getZone()) && (card.isAttacking() || card.isBlocking())) {
+            Color combatColor = card.isAttacking() ? MODERN_ATTACK : MODERN_BLOCK;
+            float badgePad = otherSymbolsSize * 0.12f;
+            float badgeSize = otherSymbolsSize + 2 * badgePad;
+            g.fillRoundRect(MODERN_STAT_BG, combatXSymbols - badgePad, ySymbols - badgePad,
+                    badgeSize, badgeSize, badgeSize * 0.24f);
+            g.drawRoundRect(BORDER_THICKNESS, combatColor, combatXSymbols - badgePad, ySymbols - badgePad,
+                    badgeSize, badgeSize, badgeSize * 0.24f);
+        }
         if (card.isAttacking()) {
             CardFaceSymbols.drawSymbol("attack", g, combatXSymbols, ySymbols, otherSymbolsSize, otherSymbolsSize);
         } else if (card.isBlocking()) {
@@ -1174,16 +1186,24 @@ public class CardRenderer {
                 final float counterYOffset = spaceFromTopOfCard - (currentCounter * (counterBoxHeight + counterBoxSpacing));
                 currentCounter++;
 
-                g.fillRect(counterBackgroundColor, x - 3, counterYOffset, counterBoxRealWidth, counterBoxHeight);
+                final boolean modernCounter = ZoneType.Battlefield.equals(card.getZone());
+                if (modernCounter) {
+                    g.fillRoundRect(MODERN_STAT_BG, x - 3, counterYOffset, counterBoxRealWidth, counterBoxHeight, counterBoxHeight * 0.24f);
+                } else {
+                    g.fillRect(counterBackgroundColor, x - 3, counterYOffset, counterBoxRealWidth, counterBoxHeight);
+                }
 
                 if (!counterColorCache.containsKey(counter)) {
                     counterColorCache.put(counter, new Color(counter.getRed() / 255.0f, counter.getGreen() / 255.0f, counter.getBlue() / 255.0f, 1.0f));
                 }
 
                 Color counterColor = counterColorCache.get(counter);
+                if (modernCounter) {
+                    g.drawRoundRect(BORDER_THICKNESS, counterColor, x - 3, counterYOffset, counterBoxRealWidth, counterBoxHeight, counterBoxHeight * 0.24f);
+                }
 
-                drawText(g, finalDisplayName, font, counterColor, x + 2f + additionalXOffset, counterYOffset, counterBoxRealWidth, counterBoxHeight, Align.left);
-                drawText(g, counterValueStr, font, counterColor, x + counterBoxBaseWidth - 4f - additionalXOffset, counterYOffset, counterBoxRealWidth, counterBoxHeight, Align.left);
+                drawText(g, finalDisplayName, font, modernCounter ? Color.WHITE : counterColor, x + 2f + additionalXOffset, counterYOffset, counterBoxRealWidth, counterBoxHeight, Align.left);
+                drawText(g, counterValueStr, font, modernCounter ? Color.WHITE : counterColor, x + counterBoxBaseWidth - 4f - additionalXOffset, counterYOffset, counterBoxRealWidth, counterBoxHeight, Align.left);
 
                 verticalLayout += counterBoxHeight;
             }
