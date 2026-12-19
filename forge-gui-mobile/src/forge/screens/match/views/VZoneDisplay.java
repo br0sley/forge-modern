@@ -152,7 +152,7 @@ public class VZoneDisplay extends VCardDisplayArea {
         float dx = cardWidth;
 
         float totalWidth = cardWidth * cardPanels.get().size();
-        final boolean centered = VPlayerPanel.isCompactLayout() && totalWidth < visibleWidth; //compact popup zones center their cards
+        final boolean centered = (zoneType == ZoneType.Hand || VPlayerPanel.isCompactLayout()) && totalWidth < visibleWidth; //center hands and compact popup zones
         if (centered) {
             x = (visibleWidth - totalWidth) / 2;
         }
@@ -175,7 +175,7 @@ public class VZoneDisplay extends VCardDisplayArea {
             x += dx;
         }
 
-        return new ScrollBounds(centered ? visibleWidth : x, visibleHeight);
+        return new ScrollBounds(centered || revealedPanel != null ? visibleWidth : x, visibleHeight);
     }
 
     private ScrollBounds layoutAndGetScrollBoundsLandscape(float visibleWidth, float visibleHeight) {
