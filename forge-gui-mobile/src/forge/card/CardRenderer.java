@@ -825,6 +825,32 @@ public class CardRenderer {
                 x + padding * 0.5f, y + padding * 0.4f, w - padding, h * 0.4f);
     }
 
+    /** Compact battlefield presentation; full card images remain available in the zoom view. */
+    private static boolean drawModernBattlefieldArt(Graphics g, CardView card, float x, float y, float w, float h) {
+        if (!ZoneType.Battlefield.equals(card.getZone()) || !MatchController.instance.mayView(card)
+                || card.isFaceDown() || card.isSplitCard() || card.isFlipCard() || card.hasAlternateState()
+                || card.getDamage() > 0 || CardRendererUtils.getFoilIndex(card) > 0) {
+            return false;
+        }
+        CardTypeView type = card.getCurrentState().getType();
+        if ((!type.isCreature() && !type.isLand()) || type.hasSubtype("Saga")
+                || type.hasSubtype("Class") || type.hasSubtype("Case") || type.isPlaneswalker() || type.isBattle()) {
+            return false;
+        }
+        FImageComplex art = getCardArt(card);
+        if (art == null || art == CardImageRenderer.forgeArt || art.getWidth() <= 0 || art.getHeight() <= 0) {
+            return false;
+        }
+        float inset = w * 0.035f;
+        float radius = w * 0.06f;
+        g.fillRoundRect(MODERN_STAT_BG, x, y, w, h, radius);
+        float artW = w - 2 * inset;
+        float artH = Math.min(h * 0.68f, artW * art.getHeight() / art.getWidth());
+        g.drawImage(art, x + inset, y + (h - artH) * 0.46f, artW, artH);
+        g.drawRoundRect(BORDER_THICKNESS, MODERN_STAT_EDGE, x, y, w, h, radius);
+        return true;
+    }
+
     public static void drawCardWithOverlays(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos, boolean stackview, boolean showAltState, boolean isChoiceList) {
         boolean canShow = MatchController.instance.mayView(card);
         float oldAlpha = g.getfloatAlphaComposite();
@@ -834,7 +860,11 @@ public class CardRenderer {
         cy = y;
         cw = w;
         ch = h;
-        drawCard(g, card, x, y, w, h, pos, showAltState, isChoiceList, false);
+        boolean modernArt = !stackview && !showAltState && !isChoiceList && pos == CardStackPosition.Top
+                && drawModernBattlefieldArt(g, card, x, y, w, h);
+        if (!modernArt) {
+            drawCard(g, card, x, y, w, h, pos, showAltState, isChoiceList, false);
+        }
 
         float padding = w * PADDING_MULTIPLIER; //adjust for card border
         x += padding;
@@ -859,7 +889,7 @@ public class CardRenderer {
         boolean onTop = (pos == CardStackPosition.Top);
         // Paint the name shade before drawing counters, ability icons and other overlays,
         // so those indicators remain at their normal brightness.
-        if (hasNameShade(card, cw, ch)) {
+        if (!modernArt && hasNameShade(card, cw, ch)) {
             drawNameShade(g, cx, cy, cw, ch);
         }
         if (canShow && ZoneType.Battlefield.equals(card.getZone())) {
@@ -972,8 +1002,8 @@ public class CardRenderer {
             drawIgnoredForAutoPass(g, card, cx + ((cw * 2) / 2.3f), iconY, cw / 5.5f);
         }
         //draw name and mana cost overlays if card is small or default card image being used
-        if (h <= NAME_COST_THRESHOLD && canShow) {
-            if (CardRendererUtils.showCardNameOverlay(card)) {
+        if ((modernArt || h <= NAME_COST_THRESHOLD) && canShow) {
+            if (modernArt || CardRendererUtils.showCardNameOverlay(card)) {
                 float multiplier;
                 switch (Forge.extrawide) {
                     case "default":
@@ -991,7 +1021,7 @@ public class CardRenderer {
                 }
                 g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false);
             }
-            if (CardRendererUtils.showCardManaCostOverlay(card)) {
+            if (!modernArt && CardRendererUtils.showCardManaCostOverlay(card)) {
                 boolean showPerpetualManaCost = CardRendererUtils.showCardPerpetualManaCostOverlay();
                 float manaSymbolSize = w / 4.5f;
                 if (card.isSplitCard() && card.hasAlternateState() && !card.isFaceDown() && card.getZone() != ZoneType.Stack && card.getZone() != ZoneType.Battlefield) {
