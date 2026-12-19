@@ -149,7 +149,21 @@ public class VUnifiedPhase extends FDisplayObject {
         }
         final float padX = PAD_X;
         final float arrow = getArrowSize();
-        g.drawText(getPhaseName(phase), NAME_FONT, textColor, padX, 0, w - 3 * padX - 2 * arrow, h, false, Align.center, true);
+        if (!Forge.isMobileAdventureMode && turn != null) {
+            float textW = w - 3 * padX - 2 * arrow;
+            g.drawText("Turn " + gv.getTurn() + " / " + turn.getName(), CAPTION_FONT, Color.WHITE,
+                    padX, 0, textW, h * 0.46f, false, Align.center, true);
+            g.drawText(getPhaseName(phase), NAME_FONT, textColor,
+                    padX, h * 0.40f, textW, h * 0.50f, false, Align.center, true);
+            int active = phase == PhaseType.UNTAP ? 0 : java.util.Arrays.asList(ORDER).indexOf(phase);
+            float segment = textW / ORDER.length;
+            for (int i = 0; i < ORDER.length; i++) {
+                g.fillRect(i == active ? textColor : EDGE, padX + i * segment, h - Utils.scale(3),
+                        Math.max(1f, segment - Utils.scale(1)), Utils.scale(2));
+            }
+        } else {
+            g.drawText(getPhaseName(phase), NAME_FONT, textColor, padX, 0, w - 3 * padX - 2 * arrow, h, false, Align.center, true);
+        }
 
         //small arrow on the right: down while closed, up while open
         final float cx = w - padX - arrow;
