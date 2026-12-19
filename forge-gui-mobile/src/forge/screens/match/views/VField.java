@@ -24,7 +24,7 @@ public class VField extends FContainer {
     private float innerCover; //compact zone tabs: width at the end of the inner row that the command zone box covers
     private float fieldModifier;
     private float endPadding;
-    private float contentAlignment; //0 cards start on the left, 0.5 they are centered, 1 they end on the right
+    private float contentAlignment = 0.5f; //0 cards start on the left, 0.5 they are centered, 1 they end on the right
     private final boolean stackNonTokenCreatures;
     private final List<CardView> creatures = new ArrayList<>();
     private final List<CardView> lands = new ArrayList<>();
@@ -351,6 +351,11 @@ public class VField extends FContainer {
         @Override
         protected float getEndPadding() {
             return endPadding;
+        }
+
+        @Override
+        protected float getGroupSpacing(float cardHeight) {
+            return Math.max(0f, cardHeight * 0.045f);
         }
 
         @Override
