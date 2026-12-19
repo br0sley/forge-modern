@@ -320,7 +320,7 @@ public class VPrompt extends FContainer {
         Color fill = !button.isEnabled() ? new Color(0.16f, 0.20f, 0.26f, 1f)
                 : primary ? new Color(0.10f, 0.43f, 0.48f, 1f) : new Color(0.23f, 0.29f, 0.37f, 1f);
         if (button.isHovered() && button.isEnabled()) fill = fill.cpy().lerp(Color.WHITE, 0.15f);
-        g.fillRect(fill, inset, inset, w - 2 * inset, h - 2 * inset);
+        g.fillRoundRect(fill, inset, inset, w - 2 * inset, h - 2 * inset, Utils.scale(6));
         String label = button.getText();
         if (!StringUtils.isEmpty(label)) {
             g.drawText(label, button.getFont(), button.isEnabled() ? Color.WHITE : Color.LIGHT_GRAY,
