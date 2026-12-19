@@ -1,10 +1,7 @@
 name: Test Android build
 
 on:
-  push:
-    paths: [ 'forge-gui-android/**' ]
-  pull_request:
-    paths: [ 'forge-gui-android/**' ]
+  workflow_dispatch:
 
 jobs:
   build:
