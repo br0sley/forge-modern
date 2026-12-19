@@ -1436,6 +1436,13 @@ public class MatchScreen extends FScreen {
         @Override
         public void drawBackground(Graphics g) {
             super.drawBackground(g);
+            if (!Forge.isMobileAdventureMode && !hasActivePlane() && MatchController.instance.getDayTime() == null) {
+                float mid = liveTop().getBottom();
+                g.fillRect(new com.badlogic.gdx.graphics.Color(0.09f, 0.13f, 0.19f, 1f), 0, 0, getWidth(), mid);
+                g.fillRect(new com.badlogic.gdx.graphics.Color(0.06f, 0.16f, 0.19f, 1f), 0, mid, getWidth(), Math.max(0, getHeight() - mid));
+                g.fillRect(new com.badlogic.gdx.graphics.Color(0.26f, 0.39f, 0.44f, 1f), 0, mid, getWidth(), Utils.scale(1));
+                return;
+            }
             if (!FModel.getPreferences().getPrefBoolean(FPref.UI_MATCH_IMAGE_VISIBLE)) {
                 if (!Forge.isMobileAdventureMode && !hasActivePlane()) {
                     return;
