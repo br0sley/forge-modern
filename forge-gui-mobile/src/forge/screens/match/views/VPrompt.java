@@ -194,13 +194,15 @@ public class VPrompt extends FContainer {
                 && game.getPlayerTurn() != null && game.getPlayerTurn().equals(MatchController.instance.getCurrentPlayer());
     }
     private String priorityHint;
+    private boolean responding;
+    private boolean summoning;
     private CombatGuide.Choice combatChoice;
 
     // Keep the complete engine message for inspection. Only condense ordinary English priority
     // prompts when the turn and phase are already visible in the header.
     private String priorityHint(String text) {
         if (!overMatch || Forge.isMobileAdventureMode || (Forge.isLandscapeMode() && !VPlayerPanel.isUnifiedPhase())
-                || text == null || !text.startsWith("Priority: ") || !text.endsWith("\nStack: Empty")) { return null; }
+                || text == null || !text.startsWith("Priority: ")) { return null; }
         String[] lines = text.split("\n");
         if (lines.length != 4 || !lines[1].startsWith("Turn: ") || !lines[1].endsWith(")")
                 || !lines[2].startsWith("Phase: ")) { return null; }
@@ -209,6 +211,29 @@ public class VPrompt extends FContainer {
         var game = MatchController.instance.getGameView();
         if (player == null || game == null || game.getPhase() == null || !actor.equals(player.getName())
                 || !lines[2].substring(7).equals(game.getPhase().nameForUi)) { return null; }
+        if (!"Stack: Empty".equals(lines[3])) {
+            if (!lines[3].matches("Stack: [1-9][0-9]* to Resolve[.]")) { return null; }
+            responding = true;
+            var item = game.peekStack();
+            if (item == null) { return "Respond now or pass."; }
+            var source = item.getSourceCard();
+            String name = source == null ? null : source.getName();
+            boolean ability = item.isAbility() || item.isTrigger();
+            if (!ability && player.equals(item.getActivatingPlayer()) && source != null
+                    && source.getCurrentState().isCreature()) {
+                summoning = true;
+                String creature = StringUtils.isBlank(name) || name.length() > 32 ? "your creature" : name;
+                return "Summoning " + creature + "… Play an instant, use an ability or continue.";
+            }
+            if (StringUtils.isBlank(name) || name.length() > 32) {
+                return ability ? "An ability is pending. Respond now or pass."
+                        : "A spell is pending. Respond now or pass.";
+            }
+            if (ability) { return name + "’s ability is next. Respond now or pass."; }
+            var caster = item.getActivatingPlayer();
+            if (caster == null) { return name + " is next. Respond now or pass."; }
+            return (player.equals(caster) ? "You" : caster.getName()) + " cast " + name + ". Respond now or pass.";
+        }
         boolean ownTurn = player.equals(game.getPlayerTurn());
         var combat = game.getCombat();
         String hint = CombatGuide.priority(game.getPhase().name(), ownTurn, combat == null ? -1 : combat.getNumAttackers());
@@ -225,6 +250,8 @@ public class VPrompt extends FContainer {
     public void setMessage(String message0, CardView card0) {
         message = message0;
         card = card0;
+        responding = false;
+        summoning = false;
         priorityHint = card0 == null ? priorityHint(message0) : null;
         combatChoice = card0 == null && overMatch && !Forge.isMobileAdventureMode
                 ? CombatGuide.choice(message0) : null;
@@ -368,6 +395,19 @@ public class VPrompt extends FContainer {
     }
 
     private static final Color ACTION_DISABLED = new Color(0.16f, 0.20f, 0.26f, 1f);
+    private static final Color OWN_BUBBLE = new Color(0.025f, 0.24f, 0.26f, 0.98f);
+    private static final Color OWN_EDGE = new Color(0.18f, 0.85f, 0.78f, 1f);
+    private static final Color RIVAL_BUBBLE = new Color(0.36f, 0.075f, 0.10f, 0.98f);
+    private static final Color RIVAL_EDGE = new Color(1f, 0.42f, 0.35f, 1f);
+
+    // Priority changes during combat. The active player remains the attacking side.
+    private Boolean ownTurn() {
+        var game = MatchController.instance.getGameView();
+        var player = MatchController.instance.getCurrentPlayer();
+        if (game == null || player == null || game.getPlayerTurn() == null) { return null; }
+        return player.equals(game.getPlayerTurn());
+    }
+
     private static final Color ACTION_PRIMARY = new Color(0.10f, 0.43f, 0.48f, 1f);
     private static final Color ACTION_SECONDARY = new Color(0.23f, 0.29f, 0.37f, 1f);
     private static final Color ACTION_EDGE = new Color(0.96f, 0.76f, 0.40f, 1f);
@@ -386,8 +426,8 @@ public class VPrompt extends FContainer {
                 w - 2 * inset, h - 2 * inset, radius);
         float inner = inset + bevel;
         g.fillRoundRect(fill, inner, inner, w - 2 * inner, h - 2 * inner, radius - bevel);
-        String label = primary && showPriorityHint() ? "Pass" : button.getText();
-        if (floating && primary && showPriorityHint() && beforeCombat()) { label = "To combat"; }
+        String label = primary && showPriorityHint() ? (summoning ? "Continue" : "Pass") : button.getText();
+        if (floating && primary && showPriorityHint() && !responding && beforeCombat()) { label = "To combat"; }
         if (showCombatChoice()) {
             label = combatChoice.label(primary, btnCancel.getText(), label);
         }
@@ -507,8 +547,9 @@ public class VPrompt extends FContainer {
         if (floating) {
             if (!StringUtils.isEmpty(message)) {
                 float h = lblMessage.getHeight(), w = getWidth(), r = h * 0.24f;
-                Color bubble = new Color(0.055f, 0.13f, 0.18f, 0.98f);
-                g.fillRoundRect(ACTION_PRIMARY, 0, 0, w, h, r);
+                boolean rival = Boolean.FALSE.equals(ownTurn());
+                Color bubble = rival ? RIVAL_BUBBLE : OWN_BUBBLE;
+                g.fillRoundRect(rival ? RIVAL_EDGE : OWN_EDGE, 0, 0, w, h, r);
                 g.fillRoundRect(bubble, PADDING, PADDING, w-2*PADDING, h-2*PADDING, r);
                 float tip = w * (Forge.reversedPrompt ? 0.25f : 0.75f);
                 g.fillTriangle(bubble, tip-r,h-PADDING*2, tip+r,h-PADDING*2, tip,h+r*0.55f);
@@ -570,7 +611,23 @@ public class VPrompt extends FContainer {
                 if (w <= 0 || h <= 0) { return; }
                 if (showPriorityHint() || showCombatChoice()) {
                     String hint = showCombatChoice() ? combatChoice.hint() : priorityHint;
-                    if (floating && showPriorityHint() && beforeCombat()) { hint = "Play cards or move to combat."; }
+                    if (floating && showPriorityHint() && !responding && beforeCombat()) { hint = "Play cards or move to combat."; }
+                    if (floating && !responding) {
+                        if (showCombatChoice()) {
+                            hint = (combatChoice.attacking() ? "Your attack" : "Opponent attacks") + " · " + hint;
+                        } else {
+                            Boolean mine = ownTurn();
+                            var game = MatchController.instance.getGameView();
+                            if (mine != null && game != null && game.getPhase() != null) {
+                                var combat = game.getCombat();
+                                boolean attacking = combat != null && combat.getNumAttackers() > 0
+                                        && game.getPhase().name().startsWith("COMBAT_");
+                                String who = attacking ? (mine ? "You attack" : "Opponent attacks")
+                                        : (mine ? "Your turn" : "Opponent’s turn");
+                                hint = who + " · " + hint;
+                            }
+                        }
+                    }
                     g.drawText(hint, floating ? FSkinFont.card(12) : FONT, getForeColor(), x, y, w, h, true, Align.center, true);
                     return;
                 }

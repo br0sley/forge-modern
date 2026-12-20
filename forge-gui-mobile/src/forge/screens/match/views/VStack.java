@@ -59,6 +59,10 @@ public class VStack extends FDropDown {
     public static final float MARGINS = Utils.scale(4);
     private static final FSkinFont FONT = FSkinFont.get(11);
     private static final float ALPHA_COMPOSITE = 0.5f;
+    private static final Color PANEL = new Color(0.035f, 0.095f, 0.14f, 0.99f);
+    private static final Color TEAL = new Color(0.18f, 0.85f, 0.78f, 1f);
+    private static final Color CORAL = new Color(1f, 0.42f, 0.35f, 1f);
+    private static final Color DETAIL = new Color(0.76f, 0.85f, 0.9f, 1f);
     private static final Color GLASS_EDGE = new Color(1f, 1f, 1f, 0.18f);
     private static final Color GLASS_PANE = new Color(35 / 255f, 40 / 255f, 44 / 255f, 0.6f);
     private static final TextRenderer textRenderer = new TextRenderer(true);
@@ -230,7 +234,7 @@ public class VStack extends FDropDown {
         clear();
         displayById.clear();
 
-        final float margins = VPlayerPanel.isCompactLayout() ? 0 : MARGINS; //compact: the cards fill the pane, no gaps above or beside them
+        final float margins = MARGINS;
         float x = margins;
         float y = margins;
         float totalWidth;
@@ -497,6 +501,10 @@ public class VStack extends FDropDown {
         private Color glassStart, glassEnd; //the frosted gradient, built on the first glass draw
         private final String text;
         private final int nameLength;
+        private final boolean compact = VPlayerPanel.isCompactLayout();
+        private final String title, description;
+        private final Color accent;
+        private final float titleHeight, bodyHeight;
         private float preferredHeight;
         private final Rectangle cardBounds = new Rectangle(0, 0, 0, 0);
         private boolean launched; // set once this item's card has flown off; stays hidden until the stack is rebuilt
@@ -520,6 +528,11 @@ public class VStack extends FDropDown {
                     ? " (" + stackInstance.getOptionalCostString() + ")" : "";
             text = buildStackText(name, cId, optionalCost, rawText);
             nameLength = name.length();
+            title = name + optionalCost;
+            int split = text.indexOf('\n');
+            description = split < 0 ? "" : text.substring(split + 1);
+            accent = stackInstance.getActivatingPlayer() != null
+                    && !stackInstance.getActivatingPlayer().equals(MatchController.instance.getCurrentPlayer()) ? CORAL : TEAL;
 
             // TODO: A hacky workaround is currently used to make the game not leak the color information for Morph cards.
             final boolean isFaceDown = card.isFaceDown();
@@ -538,7 +551,11 @@ public class VStack extends FDropDown {
 
             width -= CARD_WIDTH; //account for card picture
             width -= 3 * PADDING + 2 * BORDER_THICKNESS; //account for left and right insets and gap between picture and text
-            float height = Math.max(CARD_HEIGHT, textRenderer.getWrappedBounds(text, FONT, width).height);
+            if (compact) { width -= 2 * PADDING; }
+            titleHeight = compact ? textRenderer.getWrappedBounds(title, FSkinFont.card(15), width).height : 0;
+            bodyHeight = compact && !description.isEmpty() ? textRenderer.getWrappedBounds(description, FONT, width).height : 0;
+            float height = Math.max(CARD_HEIGHT, compact ? titleHeight + PADDING + bodyHeight
+                    : textRenderer.getWrappedBounds(text, FONT, width).height);
             height += 2 * (PADDING + BORDER_THICKNESS);
             preferredHeight = Math.round(height);
         }
@@ -652,7 +669,12 @@ public class VStack extends FDropDown {
 
             final boolean glass = VPlayerPanel.isFrosted();
             final Color borderColor = picked ? FSelectionBox.CHOSEN_COLOR : isHovered() ? Color.GRAY : glass ? GLASS_EDGE : Color.BLACK;
-            if (glass) { //frosted glass card: lively translucent colour gradient, outlined only when hovered or picked
+            if (compact) {
+                float edge = Math.max(1f, BORDER_THICKNESS * 0.65f);
+                float radius = CARD_WIDTH * 0.23f;
+                g.fillRoundRect(picked ? FSelectionBox.CHOSEN_COLOR : isHovered() ? Color.WHITE : accent, x, y, w, h, radius);
+                g.fillRoundRect(PANEL, x + edge, y + edge, w - 2 * edge, h - 2 * edge, radius - edge);
+            } else if (glass) { //frosted glass card: lively translucent colour gradient, outlined only when hovered or picked
                 if (glassStart == null) { //the card colours never change, so the tints are built once, not every frame
                     glassStart = glassTint(backColor, 0.80f);
                     glassEnd = backColor2.equals(backColor) ? glassTint(backColor, 0.50f) : glassTint(backColor2, 0.80f);
@@ -673,7 +695,7 @@ public class VStack extends FDropDown {
             y += BORDER_THICKNESS;
             w -= 2 * BORDER_THICKNESS;
             h -= 2 * BORDER_THICKNESS;
-            if (!glass) {
+            if (!compact && !glass) {
                 g.fillRect(backColor, x, y, w, h);
             }
             if (picked) { // chosen: a second solid frame inside the border so it is easy to see
@@ -695,10 +717,24 @@ public class VStack extends FDropDown {
             w -= x + PADDING - BORDER_THICKNESS;
             h -= y + PADDING - BORDER_THICKNESS;
 
-            drawStackText(g, text, nameLength,
-                FONT, foreColor, x, y, w, h, y, h, true, Align.left, true);
-            if (!launched) { // replaces the early return
-                CardRenderer.drawCardWithOverlays(g, sourceCard, xx, yy, CARD_WIDTH, CARD_HEIGHT, CardStackPosition.Top, true, false, false);
+            if (compact) {
+                x += PADDING;
+                w -= 2 * PADDING;
+                float top = y + (h - titleHeight - bodyHeight - (description.isEmpty() ? 0 : PADDING)) / 2;
+                textRenderer.drawText(g, title, FSkinFont.card(15), Color.WHITE, x, top, w, titleHeight,
+                        y, h, true, Align.left, true);
+                if (!description.isEmpty()) {
+                    textRenderer.drawText(g, description, FONT, DETAIL, x, top + titleHeight + PADDING, w, bodyHeight,
+                            y, h, true, Align.left, true);
+                }
+            } else {
+                drawStackText(g, text, nameLength, FONT, foreColor, x, y, w, h, y, h, true, Align.left, true);
+            }
+            if (!launched) {
+                if (!compact || !sourceCard.getCurrentState().isCreature()
+                        || !CardRenderer.drawModernCardArt(g, sourceCard, xx, yy, CARD_WIDTH, CARD_HEIGHT)) {
+                    CardRenderer.drawCardWithOverlays(g, sourceCard, xx, yy, CARD_WIDTH, CARD_HEIGHT, CardStackPosition.Top, true, false, false);
+                }
             } else {
                 g.drawRect(BORDER_THICKNESS / 2, borderColor, xx, yy, CARD_WIDTH, CARD_HEIGHT);
             }

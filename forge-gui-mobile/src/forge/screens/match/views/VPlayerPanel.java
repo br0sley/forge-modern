@@ -425,6 +425,13 @@ public class VPlayerPanel extends FContainer {
         }
     }
     private boolean cornerHand;
+    public float cornerHandPanelShare() {
+        return FModel.getPreferences().getPrefBoolean(FPref.UI_LARGE_CORNER_HAND) ? 0.58f : 0.5f;
+    }
+    public float cornerHandTop(float playHeight) {
+        float panelHeight = playHeight - Math.round(playHeight * (1f - cornerHandPanelShare()));
+        return playHeight - Math.round(panelHeight * ALT_ZONE_HEIGHT_RATIO);
+    }
     public boolean hasCornerHand() { return cornerHand; }
     public void setCornerHand(boolean value) {
         if (cornerHand != value) {

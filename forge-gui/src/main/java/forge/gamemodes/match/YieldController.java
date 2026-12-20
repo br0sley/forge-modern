@@ -635,6 +635,10 @@ public class YieldController {
         return f;
     }
 
+    public boolean isAutoPassInterrupted() {
+        return autoPassInterrupted;
+    }
+
     /** Per-tick predicate (distinct from one-shot yields). Used by mayAutoPass. */
     public boolean isAutoPassingNoActions(PlayerView player) {
         if (!getBoolPref(FPref.YIELD_AUTO_PASS_NO_ACTIONS)) return false;

@@ -913,8 +913,8 @@ public class CardRenderer {
     }
 
     /** Compact battlefield presentation; full card images remain available in the zoom view. */
-    private static boolean drawModernBattlefieldArt(Graphics g, CardView card, float x, float y, float w, float h) {
-        if (!ZoneType.Battlefield.equals(card.getZone()) || !MatchController.instance.mayView(card)
+    public static boolean drawModernCardArt(Graphics g, CardView card, float x, float y, float w, float h) {
+        if (!MatchController.instance.mayView(card)
                 || card.isFaceDown() || card.isSplitCard() || card.isFlipCard() || card.hasAlternateState()) {
             return false;
         }
@@ -967,9 +967,22 @@ public class CardRenderer {
         boolean modernArt = !stackview && !showAltState && !isChoiceList
                 && (pos == CardStackPosition.Top || (pos == CardStackPosition.BehindHorz
                     && canShow && !card.isFaceDown() && card.getCurrentState().isLand()))
-                && drawModernBattlefieldArt(g, card, x, y, w, h);
+                && ZoneType.Battlefield.equals(card.getZone()) && drawModernCardArt(g, card, x, y, w, h);
         if (hand && pos == CardStackPosition.Top) { drawPieceShadow(g, x, y, w, h); }
-        if (!modernArt) {
+        boolean handGlow = hand && canShow && !card.isFaceDown() && !MatchController.instance.isSelecting()
+                && !MatchController.instance.isHighlighted(card) && MatchController.instance.isActionable(card)
+                && FModel.getPreferences().getPrefBoolean(FPref.UI_HAND_GLOW);
+        if (handGlow) {
+            // Filled shapes keep the corners continuous even on GPUs limited to one-pixel lines.
+            float frame = Math.round(w * 0.036f);
+            float radius = w * 0.075f;
+            g.fillRoundRect(Color.BLACK, x, y, w, h, radius);
+            float gap = frame * 0.25f;
+            g.fillRoundRect(parseActionableHighlightColor(), x + gap, y + gap,
+                    w - 2 * gap, h - 2 * gap, radius - gap);
+            drawCard(g, card, x + frame, y + frame, w - 2 * frame, h - 2 * frame,
+                    pos, showAltState, isChoiceList, false);
+        } else if (!modernArt) {
             drawCard(g, card, x, y, w, h, pos, showAltState, isChoiceList, false);
         }
 
@@ -1085,7 +1098,7 @@ public class CardRenderer {
             if (MatchController.instance.isSelectable(card)) {
                 FSelectionBox.draw(g, cx, cy, cw, ch);
             }
-            if (!unselectable && FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS)
+            if (!handGlow && !unselectable && FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS)
                     && MatchController.instance.isActionable(card)) {
                 if (ZoneType.Battlefield.equals(card.getZone())) {
                     Color accent = parseActionableHighlightColor();

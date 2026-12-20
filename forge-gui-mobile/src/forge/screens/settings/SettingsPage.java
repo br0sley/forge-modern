@@ -292,6 +292,12 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.UI_SHOW_TARGET_BOX,
             Forge.getLocalizer().getMessage("lblShowTargetBox"),
             Forge.getLocalizer().getMessage("nlShowTargetBox")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_CONTINUE_CREATURES,
+            Forge.getLocalizer().getMessageorUseDefault("lblContinueCreatures", "Auto-Continue Creature Spells"),
+            Forge.getLocalizer().getMessageorUseDefault("nlContinueCreatures", "After you cast a creature, pass when Forge finds no response you can play.")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_HAND_GLOW,
+            Forge.getLocalizer().getMessageorUseDefault("lblHandGlow", "Highlight Playable Cards"),
+            Forge.getLocalizer().getMessageorUseDefault("nlHandGlow", "Glow around cards in your hand that Forge thinks you can play or use now.")), 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS,
             Forge.getLocalizer().getMessage("cbShowActionableHighlights"),
             Forge.getLocalizer().getMessage("nlShowActionableHighlights")), 1);
@@ -380,6 +386,17 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                     }
                 }
             }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_LARGE_CORNER_HAND,
+            Forge.getLocalizer().getMessageorUseDefault("lblLargeCornerHand", "Larger Hand (Landscape)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlLargeCornerHand", "Enlarge cards in the bottom-right hand by giving your side more room. Turn off for an even split.")) {
+            @Override
+            public void select() {
+                super.select();
+                if (MatchController.getView() != null) {
+                    MatchController.getView().revalidate();
+                }
+            }
+        }, 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_COMPACT_HIDE_MENU,
             Forge.getLocalizer().getMessageorUseDefault("lblCompactHideMenu", "Hide Top Menu (Compact Layout)"),
             Forge.getLocalizer().getMessageorUseDefault("nlCompactHideMenu", "Hides the Game, Players, Log and other menus to give the battlefield more height. A menu button next to the prompt buttons shows them for a few seconds.")) {

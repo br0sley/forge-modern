@@ -481,17 +481,24 @@ public class MatchScreen extends FScreen {
                 && zone.zoneType == ZoneType.Hand;
         boolean floating = beside && VPlayerPanel.isCompactLayout() && !bottomPlayerPanel.isCompactRight()
                 && bottomPlayerPanel.getOpenCommandDisplay() == null && tutorialOverlay == null
-                && height - startY >= 8.4f * bar && scrollerWidth >= 16f * bar;
+                && height - startY >= 6f * bar && scrollerWidth >= 11f * bar;
+        // Phones can have only 7.5 finger heights before the header. Keep the
+        // buttons full height and leave space for both the menu and undo.
+        float promptWidth = Math.max(scrollerWidth * 0.35f, 5f * bar);
         if (floating) { playHeight += bar; }
         bottomPlayerPanel.getField().alignOpponent(floating ? topPlayerPanel.getField() : null);
         bottomPlayerPanel.setCornerHand(beside);
-        bottomPlayerPanel.setActionReserve(floating ? scrollerWidth * 0.37f : 0f);
+        bottomPlayerPanel.setActionReserve(floating ? promptWidth + scrollerWidth * 0.02f : 0f);
         bottomPlayerPrompt.setFloating(floating);
         scroller.setBounds(0, startY, scrollerWidth, playHeight);
         if (floating) {
             float right = scrollerWidth - bottomPlayerPanel.getCommonTabWidth() - bar * 0.12f;
-            float w = scrollerWidth * 0.35f;
-            bottomPlayerPrompt.setBounds(right - w, startY + playHeight * 0.62f - bar, w, 2 * bar);
+            float handTop = bottomPlayerPanel.cornerHandTop(playHeight);
+            float buttonTop = Math.min(playHeight * 0.62f, handTop - bar - Utils.scale(2));
+            // Short screens can fit a shorter bubble while keeping full-size controls.
+            float divider = Math.round(playHeight * (1f - bottomPlayerPanel.cornerHandPanelShare()));
+            float promptTop = Math.max(divider, buttonTop - bar);
+            bottomPlayerPrompt.setBounds(right - promptWidth, startY + promptTop, promptWidth, buttonTop + bar - promptTop);
         } else {
             bottomPlayerPrompt.setBounds(0, height - bar, width, bar);
         }
@@ -1715,7 +1722,11 @@ public class MatchScreen extends FScreen {
                 boolean bottomHand = bottom.getSelectedTab() instanceof VPlayerPanel.InfoTabZone b && b.zoneType == ZoneType.Hand;
                 // Give some of the reclaimed space to the opponent so both combat rows grow.
                 float bottomShare = bottom.compactCombatHand() ? 0.56f : 0.62f;
-                float split = Math.round(totalHeight * (bottom.hasCornerHand() || topHand == bottomHand ? 0.5f : topHand ? 0.62f : 1f - bottomShare));
+                float topShare = topHand == bottomHand ? 0.5f : topHand ? 0.62f : 1f - bottomShare;
+                if (bottom.hasCornerHand()) {
+                    topShare = 1f - bottom.cornerHandPanelShare();
+                }
+                float split = Math.round(totalHeight * topShare);
                 top.setBounds(0, 0, visibleWidth, split);
                 bottom.setBounds(0, split, visibleWidth, totalHeight - split);
             } else {

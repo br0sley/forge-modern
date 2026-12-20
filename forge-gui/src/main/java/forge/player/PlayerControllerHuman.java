@@ -1701,6 +1701,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
      *  {@link #chooseSpellAbilityToPlay} and reused by {@link #getActionableCards}. */
     private Set<CardView> cachedActionableCards;
 
+    private boolean showHandGlow() {
+        return getGui().isLibgdxPort() && FModel.getPreferences().getPrefBoolean(FPref.UI_HAND_GLOW);
+    }
+
     /** The actionable cards. Payment mode falls back to the "playable mana ability" predicate;
      *  non-payment reuses {@link #cachedActionableCards}. Actionable cards get strength 1;
      *  {@code emphasized} cards (the AI's auto-tap plan) are raised to strength 2 by adding them
@@ -1710,6 +1714,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         final boolean showAutoTap = emphasized != null
                 && yieldController.getBoolPref(FPref.UI_SHOW_AUTOTAP_PREVIEW);
 
+        // Hand hints use only the priority scan. Never recompute game state during rendering.
+        if (!paymentMode && !showActionable && showHandGlow() && cachedActionableCards != null) {
+            return cachedActionableCards.stream().filter(c -> c.getZone() == ZoneType.Hand).toList();
+        }
         if (!showActionable && !showAutoTap) {
             return List.of();
         }
@@ -1801,7 +1809,17 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         // Skip when already yielding — yield proceeds regardless of available-actions.
         // shouldAutoYield, not isYieldActive: it clears yields that have run their course, so an expiring one no longer skips the scan
         // Compute the actionable set when APINA / suggestions / highlights need it.
-        boolean highlightsEnabled = yieldController.getBoolPref(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS);
+        // Only skip a lone creature spell. A trigger or response above it needs its own decision.
+        boolean continueCreature = false;
+        if (stack.size() == 1 && getGui().isLibgdxPort() && !isMacroActive()
+                && FModel.getPreferences().getPrefBoolean(FPref.UI_CONTINUE_CREATURES)
+                && !yieldController.isAutoPassInterrupted()) {
+            SpellAbility spell = stack.peek().getSpellAbility();
+            continueCreature = spell.isSpell() && player.equals(spell.getActivatingPlayer())
+                    && spell.getHostCard().isCreature();
+        }
+        boolean highlightsEnabled = yieldController.getBoolPref(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS)
+                || showHandGlow() || continueCreature;
         if (!yieldController.shouldAutoYield() && (needsAvailableActions() || highlightsEnabled)) {
             long timeoutMs = computeAvailableActionsBudgetMs(getPlayer());
             if (highlightsEnabled) {
@@ -1824,7 +1842,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         // Only a real yield counts here: this tracks when one ends, and skipped phases happen every turn
         boolean autoPassing = mayAutoPass();
         yieldController.noteMayAutoPassResult(autoPassing);
-        boolean nowMayAutoPass = autoPassing || skipsPromptForStackOrPhase();
+        // Use the full scan, including cards the player normally ignores for auto-pass.
+        boolean nowMayAutoPass = autoPassing || skipsPromptForStackOrPhase()
+                || (continueCreature && cachedActionableCards != null && cachedActionableCards.isEmpty());
 
         if (nowMayAutoPass) {
             // A skipped phase has no priority input to record its implicit pass.
