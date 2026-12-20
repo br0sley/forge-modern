@@ -1716,7 +1716,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
         // Hand hints use only the priority scan. Never recompute game state during rendering.
         if (!paymentMode && !showActionable && showHandGlow() && cachedActionableCards != null) {
-            return cachedActionableCards.stream().filter(c -> c.getZone() == ZoneType.Hand).toList();
+            return cachedActionableCards.stream().filter(c -> c.getZone() == ZoneType.Hand).collect(java.util.stream.Collectors.toList());
         }
         if (!showActionable && !showAutoTap) {
             return List.of();
